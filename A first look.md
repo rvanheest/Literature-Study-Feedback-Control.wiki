@@ -1,4 +1,4 @@
-# Feedback Control Systems - A first look
+# Introduction
 Enterprise systems are often build to maintain a flow of arbitrary items in a sequence of processing steps. For example, an online retailer wants to manage the flow of packages through its facilities. As a control mechanism *the number of pending orders released to the warehouses per time unit* is used. The main problem for this control mechanism is how to throttle this flow such that the warehouses are not idle, but are not overflowing as well.
 
 A solution called '*feed-forward control*' for this might be to verify for each type of order how long the warehouses take to process it and base throttling calculations on that. This strategy will work, as long as there are no disturbances of the work flow. Conveyors may run slower of faster than expected, a packing machine may malfunction which makes that one single order takes longer to be processed or the internal workings of a certain part of the process is unknown. All kinds of uncertainties (random effects or lack of knowledge) may happen that can not be dealt with in feed-forward control.
