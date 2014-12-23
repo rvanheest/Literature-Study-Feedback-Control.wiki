@@ -5,3 +5,4 @@ To put this in other words, when the output is higher the reference value, a cor
 
 A schematic overview of such a system, where the output is looped back and used in the calculation for what the next input will be, is shown below.
 
+![Feedback system](images/Feedback_system.png)
