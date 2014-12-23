@@ -93,7 +93,7 @@ We get to a noncumulative version of the simulation by removing the following si
 
 These results look far from right. The smaller values for `k` will converge, although not to desired value. The larger values however will not converge but will rather oscillate between 0 and `setpoint * k / 100`. Looking closely to what happens, reveals that this is due to the way the `cache` function is implemented (it maps negative values to 0). If we would change this function to `def cache(size: Double): Double = size / 100` (notice that this would not make sense in the context of a cache), we see an overshooting that will explode in the long run. Extrapolating will yield that after 30 iterations we get an output of 306745.29!
 
-!(Results experiment 2 - exploding)[images/Cache small noncumulative exploding.png]
+![Results experiment 2 - exploding](images/Cache small noncumulative exploding.png)
 
 ### Experiment 3 - Changing setpoint
 Now let's see what happens if we change the setpoint during the experiment. In order to do so we change the definition of the `setpoint` function to:
@@ -104,6 +104,6 @@ def setPoint(time: Long): Double = if (time < 30) 0.6 else if (time < 60) 0.8 el
 
 For this experiment we use the cumulative implementation again, since this gives us the desired outputs.
 
-!(Results experiment 3)[images/Cache large cumulative.png]
+![Results experiment 3](images/Cache large cumulative.png)
 
 As expected, the simulations follow the setpoint values with their own characteristics. `k = 100` again is the most optimal here and reaches the desired value immediately after it is changed. The case of `k = 160` again overshoots the setpoint and reaches the desired value in that way, whereas `k = 40` slowly converges by taking smaller steps.
