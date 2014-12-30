@@ -26,3 +26,59 @@ As an example, let's look at a [mass on a spring](http://en.wikipedia.org/wiki/S
 The time it takes for all the transient components of a control action to disappear makes a good metric for the performance of the feedback system.
 
 ![Mass on a spring](images/Mass on spring.png)
+
+##Example: Cache with delay
+To illustrate what a delay will do to a feedback system in practice, we will extend the [cache example](https://github.com/rvanheest/Literature-Study-Feedback-Control/wiki/Feedback-Systems#experiment-3---changing-setpoint) by adding a delay to the system. In order to do so, we need to change the output stream (`val hitrate`) from being a [`PublishSubject`](https://github.com/ReactiveX/RxJava/wiki/Subject#publishsubject) into a [`BehaviorSubject`](https://github.com/ReactiveX/RxJava/wiki/Subject#behaviorsubject) and develop an [extension method](https://coderwall.com/p/4clu3a/extension-methods-in-scala) that will cause the delay.
+
+```scala
+def simulation(): Observable[Double] = {
+	def setPoint(time: Int): Double = if (time < 30) 0.6 else if (time < 60) 0.8 else if (time < 90) 0.1 else 0.4
+	def cache(size: Double): Double = math.max(0, math.min(1, size / 100))
+
+	Observable((subscriber: Subscriber[Double]) => {
+		val hitrate = BehaviorSubject[Double]
+
+		Observable.from(0 until 120)
+			.map(setPoint)
+			.zipWith(hitrate)(_ - _)
+			.scan((cum: Double, e: Double) => cum + e)
+			.map { this.k * _ }
+			.map(cache)
+			.delay(this.delay, 0.0)
+			.subscribe(hitrate)
+
+		hitrate.subscribe(subscriber)
+	})
+}
+```
+
+As discussed before, delay manifests itself by not responding immediately to the control input. Thus, during the delay, the output lags behind a number of iterations. Reasoning back to the start of this feedback system, it follows that there was a certain initial output value to the system before it responded to the first control actions. From this, the implementation of the extension method `delay(steps: Int, initVal: T)` is as follows:
+
+```scala
+object DelayExtension {
+	class DelayObservable[T](obs: Observable[T]) {
+
+		def delay(steps: Int, initVal: T) = (Observable.from(List.fill(steps)(initVal)) ++ obs).slidingBuffer(steps, 1).map(_.head)
+	}
+	
+	implicit def delayObservable[T](obs: Observable[T]) = new DelayObservable(obs)
+}
+```
+
+In this implementation we start off with a number of constant initial values, followed by the original stream of values. On this we use a sliding buffer of side `steps` (the number of iteration of the delay), which causes the stream to buffer and wait for the right amount of values.
+
+With only 1 step of delay and using the control gain `k = 160` (which used to work fine without delay) we already get very bad behavior. The cache's hitrate continuously oscillates between 0% and 100% and causes unstable behavior.
+
+A better control gain is `k = 50`, which still overshoots a little, but stabilizes soon on the requested hitrate. This overshooting is almost gone at `k = 30` and not even there at `k = 20`. We see here that the latter even is maybe a bit to careful and takes too small steps.
+
+![Cache with delay 1](images/Cache with delay 1.png)
+
+When we use a delay of 2 iterations, we find that the range of suitable values for the control gain shrinks quite a bit: `k = 50` is not suitable anymore to stabilize the hitrate within 30 iterations. `k = 30` only barely makes it to stabilize and `k = 20` also overshoots a bit, but stabilizes right after that. We also see `k = 10`, which is not sufficient enough to stabilize within 30 iterations.
+
+![Cache with delay 2](images/Cache with delay 2.png)
+
+A longer delay makes it even worse! When set to 5 iterations, we cannot find a suitable value that stabilizes within 30 iterations. `k = 30` and `k = 20` totally overshoot the hitrate, whereas `k = 15` and `k = 10` make good attempts in overshooting a bit, but are too slow to catch up.
+
+![Cache with delay 5](images/Cache with delay 5.png)
+
+It is clear that the longer a delay is, the worse gets on finding a suitable value for the control gain that stabilizes to the setpoint within a reasonable amount of iterations. If possible, a delay should be avoided in the phase of designing a feedback control system.
