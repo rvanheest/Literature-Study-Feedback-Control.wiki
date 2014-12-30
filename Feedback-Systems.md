@@ -60,12 +60,12 @@ def simulation(): Observable[Double] = {
 		val hitrate = PublishSubject[Double]
 
 		Observable.from(0 until 30)
-			.map { setPoint }
+			.map(setPoint)
 			.zipWith(hitrate)(_ - _)					// calculate hitrate
 			.scan((cum: Double, e: Double) => cum + e)	// calculate cumulative hitrate
 			.map { k * _ }								// calculate next input
-			.map { cache }								// calculate newest output
-			.subscribe { hitrate.onNext(_) }
+			.map(cache)								// calculate newest output
+			.subscribe(hitrate)
 
 		hitrate.subscribe(subscriber)
 		hitrate.onNext(0.0)
