@@ -48,7 +48,11 @@ This results in the diagram below. Here we can clearly see the oscillating behav
 ![On/Off controller on cruise control system](images/Cruise control - OnOff.png)
 
 ###Proportional control
-To improve the control we have over the system, we need to come up with something better than an on/off controller. An obvious step is to take the magnitude of the error into account when deciding on the magnitude of the corrective action. This implies that a small error leads to a small correction, whereas a large error leads to a greater corrective action. To achieve this, we let the control action be proportional to the tracking error: ![Proportional control](equations/Proportional control.png). Here ![kp](equations/kp.png) is the controller gain, which is a positive constant.
+To improve the control we have over the system, we need to come up with something better than an on/off controller. An obvious step is to take the magnitude of the error into account when deciding on the magnitude of the corrective action. This implies that a small error leads to a small correction, whereas a large error leads to a greater corrective action. To achieve this, we let the control action be proportional to the tracking error:
+
+![Proportional control](equations/Proportional control.png)
+
+Here ![kp](equations/kp.png) is the controller gain, which is a positive constant.
 
 Using this controller causes a much better behavior on the cruise control example. In the diagram below we see the results with multiple values for ![kp](equations/kp.png). As expected the best result is gained by using `k = 1.0`, since this applies the full tracking error to the cruise control.
 
