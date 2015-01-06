@@ -62,7 +62,7 @@ def simulation(): Observable[Double] = {
 		Observable.from(0 until 30)
 			.map(setPoint)
 			.zipWith(hitrate)(_ - _)					// calculate hitrate
-			.scan((cum: Double, e: Double) => cum + e)	// calculate cumulative hitrate
+			.scan((sum: Double, e: Double) => sum + e)	// calculate cumulative hitrate
 			.map { k * _ }								// calculate next input
 			.map(cache)								// calculate newest output
 			.subscribe(hitrate)
