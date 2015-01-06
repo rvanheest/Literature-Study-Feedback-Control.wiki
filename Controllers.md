@@ -13,10 +13,10 @@ In general we can thus say that the controller serves the purpose of translating
 ###On/Off controller
 The simplest controller is the on/off switch. Whenever the error is positive, the controlled system is turned on and visa versa. This is a very simple approach, but in practice not very effective since the system will not settle to a steady state. It will rather oscillate rapidly between its two states.
 
-To show this behavior, let's implement a cruise control feedback system that uses an on/off controller. To keep the behavior of the cruise control simple, we expect any changes to be applied immediately, without any form of lag or delay. We define a class `CruiseControl` which has a function `interact(setting: Boolean): Int` which respectively increases and decreases the `speed` variable depending on the `setting: Boolean` being `true` or `false`. We also define speed limits that vary over time in the `setPoint` function.
+To show this behavior, let's implement a cruise control feedback system that uses an on/off controller. To keep the behavior of the cruise control simple, we expect any changes to be applied immediately, without any form of lag or delay. We define a class `SpeedSystem` which has a function `interact(setting: Boolean): Int` which respectively increases and decreases the `speed` variable depending on the `setting: Boolean` being `true` or `false`. We also define speed limits that vary over time in the `setPoint` function.
 
 ```scala
-class CruiseControl(var speed: Int = 10) {
+class SpeedSystem(var speed: Int = 10) {
 	def interact(setting: Boolean) = {
 		speed += (if (setting) 1 else -1)
 		speed
@@ -27,7 +27,7 @@ class CruiseControl(var speed: Int = 10) {
 ```scala
 def simulation(): Observable[Int] = {
 	def setPoint(time: Int): Int = if (time < 10) 15 else if (time < 20) 10 else 20
-	val cc = new CruiseControl
+	val ss = new SpeedSystem
 
 	Observable(subscriber => {
 		val speed = BehaviorSubject(cc.speed)
@@ -37,7 +37,7 @@ def simulation(): Observable[Int] = {
 			.map(setPoint)
 			.zipWith(speed)(_ - _)
 			.map { x => if (x > 0) true else false }
-			.map(cc.interact)
+			.map(ss.interact)
 			.subscribe(speed)
 	})
 }
@@ -54,36 +54,61 @@ To improve the control we have over the system, we need to come up with somethin
 
 Here ![kp](equations/kp.png) is the controller gain, which is a positive constant.
 
-Using this controller causes a much better behavior on the cruise control example. In the diagram below we see the results with multiple values for ![kp](equations/kp.png). As expected the best result is gained by using `k = 1.0`, since this applies the full tracking error to the cruise control.
+Although this controller might be very useful in some cases, it shows one of its weaknesses when applied to the cruise control example. To do so, we first need to redefine the `SpeedSystem` class, since we now provide a `power: Double` rather than a `setting: Boolean`. If the `power` is zero or lower, the speed drops by 10%; else we increase the speed by the given power.
 
 ```scala
-class CruiseControl(var speed: Double = 10) {
-	def interact(delta: Double) = {
-		speed += delta
+class SpeedSystem(var speed: Double = 10) {
+	def interact(power: Double) = {
+		if (power <= 0) {
+			speed = (0.90 * speed) roundAt 1
+		}
+		else {
+			speed = (speed + power) roundAt 1
+		}
 		speed
 	}
 }
+```
 
+Now we can use the standard pattern for the simulation:
+
+```scala
 def simulation(): Observable[Double] = {
-	def setPoint(time: Int): Int = if (time < 10) 15 else if (time < 20) 10 else 20
-	val cc = new CruiseControl
+	def setPoint(time: Int): Int = if (time < 20) 15 else if (time < 40) 5 else 20
+	val ss = new SpeedSystem
 	
 	Observable(subscriber => {
 		val speed = BehaviorSubject(cc.speed)
 		speed.subscribe(subscriber)
 		
-		Observable.from(0 until 40)
+		Observable.from(0 until 60)
 			.map(setPoint)
 			.zipWith(speed)(_ - _)
 			.map { this.k * _ }
-			.map(cc.interact)
+			.map(ss.interact)
 			.subscribe(speed)
 	})
 }
 ```
 
+In the diagram below we see the results with two values for ![kp](equations/kp.png). These simulations show the typical behavior of a proportional controller. The simulation with `k = 0.2` simply never reaches the setpoint but rather stabilizes on a different value. In this case the actual stabilization value is just a little bit off, but a similar case was already shown in the [non-cumulative cache example](https://github.com/rvanheest/Literature-Study-Feedback-Control/wiki/Feedback-Systems#experiment-2---noncumulative-controller).
+
+The other simulation (`k = 0.5`) does reach the actual setpoint, from which it follows that the next tracking error will be zero. This causes the controller to output zero, which is supplied to the `SpeedSystem`. As discussed before, this causes the speed to drop with 10%, from which the system can start rising the speed again.
+
 ![Proportional controller on cruise control system](images/Cruise control - proportional.png)
 
-Although a proportional controller is sufficient in this case, often systems will not respond correctly to this type of controller. We have already seen the [non-cumulative cache example](https://github.com/rvanheest/Literature-Study-Feedback-Control/wiki/Feedback-Systems#experiment-2---noncumulative-controller) where a proportional controller showed either oscillating behavior or stabilized around the incorrect value.
+What happens here in general is that the proportional controller can only produce a nonzero output if it gets a nonzero input. This directly follows from the equation above. As the tracking error diminishes, the controller output will become smaller and eventually will be zero. However, some systems (like the heated pot on the stove) need a nonzero input in the steady state. If we use a proportional controller in such systems, the consequence will be that some residual error will persist; in other words the system output `y` will always be less than the desired setpoint `r`. This phenomenon is known as *proportional droop*.
 
-The proportional controller can only produce a nonzero output if it gets a nonzero input. This directly follows from the equation above. As the tracking error diminishes, the controller output will become smaller and eventually will be zero. However, some systems need a nonzero input in the steady state. If we use a proportional controller in such systems, the consequence will be that some residual error will persist; in other words the system output `y` will always be less than the desired setpoint `r`. This phenomenon is known as *proportional droop*.
+###Integral Controller
+To solve problems caused by proportional droop, we introduce a new type of controller. This controller does not look at the *current* tracking error, but uses the *sum of all previous tracking errors* to produce its newest control action. As we know from mathematics, in a continuous stream a sum becomes an integral (hence its name), resulting in the following equation.
+
+![Integral control](equations/Integral control.png)
+
+In our examples this controller is implemented as a `scan` operation, followed by a `map` and can be found in previous experiments like the [cumulative cache experiment](https://github.com/rvanheest/Literature-Study-Feedback-Control/wiki/Feedback-Systems#experiment-1---cumulative-controller):
+
+```scala
+trackingError.scan((sum: Double, e: Double) => sum + e)
+	.map { k * _ }
+```
+
+Most often, this controller is used in combination with the proportional controller.
