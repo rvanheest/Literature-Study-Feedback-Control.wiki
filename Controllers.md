@@ -30,7 +30,7 @@ def simulation(): Observable[Int] = {
 	val ss = new SpeedSystem
 
 	Observable(subscriber => {
-		val speed = BehaviorSubject(cc.speed)
+		val speed = BehaviorSubject(ss.speed)
 		speed.subscribe(subscriber)
 		
 		Observable.from(0 until 40)
@@ -78,13 +78,13 @@ def simulation(): Observable[Double] = {
 	val ss = new SpeedSystem
 	
 	Observable(subscriber => {
-		val speed = BehaviorSubject(cc.speed)
+		val speed = BehaviorSubject(ss.speed)
 		speed.subscribe(subscriber)
 		
 		Observable.from(0 until 60)
 			.map(setPoint)
 			.zipWith(speed)(_ - _)
-			.map { this.k * _ }
+			.map { k * _ }
 			.map(ss.interact)
 			.subscribe(speed)
 	})
@@ -97,7 +97,7 @@ The other simulation (`k = 0.5`) does reach the actual setpoint, from which it f
 
 ![Proportional controller on cruise control system](images/Cruise control - proportional.png)
 
-What happens here in general is that the proportional controller can only produce a nonzero output if it gets a nonzero input. This directly follows from the equation above. As the tracking error diminishes, the controller output will become smaller and eventually will be zero. However, some systems (like the heated pot on the stove) need a nonzero input in the steady state. If we use a proportional controller in such systems, the consequence will be that some residual error will persist; in other words the system output `y` will always be less than the desired setpoint `r`. This phenomenon is known as *proportional droop*.
+What happens here in general is that the proportional controller can only produce a nonzero output if it gets a nonzero input. This directly follows from the equation above. As the tracking error diminishes, the controller output will become smaller and eventually will be zero. However, some systems (like the cruise control system or a heated pot on a stove) need a nonzero input in the steady state. If we use a proportional controller in such systems, the consequence will be that some residual error will persist; in other words the system output `y` will always be less than the desired setpoint `r`. This phenomenon is known as *proportional droop*.
 
 ###Integral Controller
 To solve problems caused by proportional droop, we introduce a new type of controller. This controller does not look at the *current* tracking error, but uses the *sum of all previous tracking errors* to produce its newest control action. As we know from mathematics, in a continuous stream a sum becomes an integral (hence its name), resulting in the following equation.
@@ -107,8 +107,39 @@ To solve problems caused by proportional droop, we introduce a new type of contr
 In our examples this controller is implemented as a `scan` operation, followed by a `map` and can be found in previous experiments like the [cumulative cache experiment](https://github.com/rvanheest/Literature-Study-Feedback-Control/wiki/Feedback-Systems#experiment-1---cumulative-controller):
 
 ```scala
-trackingError.scan((sum: Double, e: Double) => sum + e)
-	.map { k * _ }
+trackingError.scan((sum: Double, e: Double) => sum + e).map { k * _ }
 ```
 
-Most often, this controller is used in combination with the proportional controller.
+Most often, this controller is used in combination with the proportional controller in order to fix the earlier discovered problems with the nonzero input in the steady state phase. The integral term in this so called PI controller takes care of this by providing a constant offset. When the proportional term is zero (due to the tracking error being zero), the integral term will not turn zero, since it takes the historical errors into account as well.
+
+We can show the effect of combining the proportional  and integral controllers by modifying the cruise control simulation. We add a class that holds the proportional and integral terms and replace `.map { k * _ }` from the previous implementation with `.scan(new PI)(_ work _).drop(1).map(_.controlAction)`. Notice that we here drop the first emitted item: this is the initial item `new PI` which we do not want in the control loop but rather be there as a seed for what comes in the first control iteration.
+
+```scala
+class PI(val prop: Double = 0, val integral: Double = 0) {
+	def work(error: Double): PI = new PI(error, integral + error)
+	def controlAction = prop * kp + integral * ki
+}
+
+def simulation(): Observable[Double] = {
+	def setPoint(time: Int): Int = if (time < 20) 15 else if (time < 40) 5 else 20
+	val ss = new SpeedSystem
+	
+	Observable(subscriber => {
+		val speed = BehaviorSubject(ss.speed)
+		speed.subscribe(subscriber)
+		
+		Observable.from(0 until 60)
+			.map(setPoint)
+			.zipWith(speed)(_ - _)
+			.scan(new PI)(_ work _)
+			.drop(1)
+			.map(_.controlAction)
+			.map(ss.interact)
+			.subscribe(speed)
+	})
+}
+```
+
+By using this code sample we find a correct implementation for the cruise control system. Notice that we still use `kp = 0.5` and that we only need a very slight integral correction with `ki = 0.001` to achieve this.
+
+![PI controller on cruise control system](images/Cruise control - PI.png)
