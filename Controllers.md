@@ -161,7 +161,11 @@ Mathematically we can express the derivative controller by the following equatio
 Even though '*anticipating the future*' sounds promising, there are a number of problems with the derivative controller. First of all a sudden setpoint change will lead to a large momentary spike, which will be the input of the controlled system. This effect is known as *derivative kick*.  
 Besides that the input signal of the controller can have a high-frequency noise. Taking the derivative of such a signal only makes things worse by enhancing the effect of the noise.
 
-The most common use of the derivative controller is in combination with the proportional and integral controllers, forming a three-term *PID controller*. We implement this in the same way as we did for the PI controller:
+The most common use of the derivative controller is in combination with the proportional and integral controllers, forming a three-term *PID controller*. Here we use all three controllers and sum the outcomes.
+
+![PID controller](images/PIDController.png)
+
+We implement this in the same way as we did for the PI controller:
 
 ```scala
 class PID(val prop: Double = 0, val integral: Double = 0, val deriv: Double = 0, prevErr: Double = 0) {
