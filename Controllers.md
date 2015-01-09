@@ -116,8 +116,14 @@ We can show the effect of combining the proportional  and integral controllers b
 
 ```scala
 class PI(val prop: Double = 0, val integral: Double = 0) {
-	def work(error: Double): PI = new PI(error, integral + error)
-	def controlAction(kp: Double, ki: Double) = prop * kp + integral * ki
+
+	def work(error: Double): PI = {
+		new PI(error, integral + error)
+	}
+
+	def controlAction(kp: Double, ki: Double) = {
+		prop * kp + integral * ki
+	}
 }
 ```
 
@@ -160,8 +166,14 @@ The most common use of the derivative controller is in combination with the prop
 
 ```scala
 class PID(val prop: Double = 0, val integral: Double = 0, val deriv: Double = 0, prevErr: Double = 0) {
-	def work(error: Double, DT: Double = 1): PID = new PID(error, integral + error, (error - prevErr) / DT)
-	def controlAction(kp: Double, ki: Double, kd: Double) = prop * kp + integral * ki + deriv * kd
+
+	def work(error: Double, DT: Double = 1): PID = {
+		new PID(error, integral + error, (error - prevErr) / DT, error)
+	}
+
+	def controlAction(kp: Double, ki: Double, kd: Double) = {
+		prop * kp + integral * ki + deriv * kd
+	}
 }
 ```
 
