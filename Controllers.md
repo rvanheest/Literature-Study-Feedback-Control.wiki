@@ -10,7 +10,7 @@ The same holds for designing a feedback system for the example of a pipe feeding
 ##Controller types
 In general we can thus say that the controller serves the purpose of translating the controlled system's output signal into its next input signal. But as we just saw, the controller might be different, depending on the situation.
 
-###On/Off controller
+###On/Off control
 The simplest controller is the on/off switch. Whenever the error is positive, the controlled system is turned on and visa versa. This is a very simple approach, but in practice not very effective since the system will not settle to a steady state. It will rather oscillate rapidly between its two states.
 
 To show this behavior, let's implement a cruise control feedback system that uses an on/off controller. To keep the behavior of the cruise control simple, we expect any changes to be applied immediately, without any form of lag or delay. We define a class `SpeedSystem` which has a function `interact(setting: Boolean): Int` which respectively increases and decreases the `speed` variable depending on the `setting: Boolean` being `true` or `false`. We also define speed limits that vary over time in the `setPoint` function.
@@ -99,7 +99,7 @@ The other simulation (`k = 0.5`) does reach the actual setpoint, from which it f
 
 What happens here in general is that the proportional controller can only produce a nonzero output if it gets a nonzero input. This directly follows from the equation above. As the tracking error diminishes, the controller output will become smaller and eventually will be zero. However, some systems (like the cruise control system or a heated pot on a stove) need a nonzero input in the steady state. If we use a proportional controller in such systems, the consequence will be that some residual error will persist; in other words the system output `y` will always be less than the desired setpoint `r`. This phenomenon is known as *proportional droop*.
 
-###Integral Controller
+###Integral Control
 To solve problems caused by proportional droop, we introduce a new type of controller. This controller does not look at the *current* tracking error, but uses the *sum of all previous tracking errors* to produce its newest control action. As we know from mathematics, in a continuous stream a sum becomes an integral (hence its name), resulting in the following equation.
 
 ![Integral control](equations/Integral control.png)
@@ -110,14 +110,14 @@ In our examples this controller is implemented as a `scan` operation, followed b
 trackingError.scan((sum: Double, e: Double) => sum + e).map { k * _ }
 ```
 
-Most often, this controller is used in combination with the proportional controller in order to fix the earlier discovered problems with the nonzero input in the steady state phase. The integral term in this so called PI controller takes care of this by providing a constant offset. When the proportional term is zero (due to the tracking error being zero), the integral term will not turn zero, since it takes the historical errors into account as well.
+Most often, this controller is used in combination with the proportional controller in order to fix the earlier discovered problems with the nonzero input in the steady state phase. The integral term in this so called *PI controller* takes care of this by providing a constant offset. When the proportional term is zero (due to the tracking error being zero), the integral term will not turn zero, since it takes the historical errors into account as well.
 
 We can show the effect of combining the proportional  and integral controllers by modifying the cruise control simulation. We add a class that holds the proportional and integral terms and replace `.map { k * _ }` from the previous implementation with `.scan(new PI)(_ work _).drop(1).map(_.controlAction)`. Notice that we here drop the first emitted item: this is the initial item `new PI` which we do not want in the control loop but rather be there as a seed for what comes in the first control iteration.
 
 ```scala
 class PI(val prop: Double = 0, val integral: Double = 0) {
 	def work(error: Double): PI = new PI(error, integral + error)
-	def controlAction = prop * kp + integral * ki
+	def controlAction(kp: Double, ki: Double) = prop * kp + integral * ki
 }
 ```
 
@@ -135,7 +135,7 @@ def simulation(): Observable[Double] = {
 			.zipWith(speed)(_ - _)
 			.scan(new PI)(_ work _)
 			.drop(1)
-			.map(_.controlAction)
+			.map(_.controlAction(kp, ki))
 			.map(ss.interact)
 			.subscribe(speed)
 	})
@@ -145,3 +145,24 @@ def simulation(): Observable[Double] = {
 By using this code sample we find a correct implementation for the cruise control system. Notice that we still use `kp = 0.5` and that we only need a very slight integral correction with `ki = 0.001` to achieve this.
 
 ![PI controller on cruise control system](images/Cruise control - PI.png)
+
+### Derivative control
+Besides the proportional controller and integral controller, which respectively control based on the present and the past, we can also try to control a feedback system based on a prediction of the future. This is done by the derivative controller. From mathematics we know that the derivative is the rate of change of some quantity. Therefore we can conclude that if the derivative of the tracking error is positive, the tracking error is currently growing (and vice versa). From this conclusion we can then take action and react to changes as fast as possible (before the tracking error has a chance to become large).
+
+Mathematically we can express the derivative controller by the following equation:
+
+![Integral control](equations/Derivative control.png)
+
+Even though '*anticipating the future*' sounds promising, there are a number of problems with the derivative controller. First of all a sudden setpoint change will lead to a large momentary spike, which will be the input of the controlled system. This effect is known as *derivative kick*.  
+Besides that the input signal of the controller can have a high-frequency noise. Taking the derivative of such a signal only makes things worse by enhancing the effect of the noise.
+
+The most common use of the derivative controller is in combination with the proportional and integral controllers, forming a three-term *PID controller*. We implement this in the same way as we did for the PI controller:
+
+```scala
+class PID(val prop: Double = 0, val integral: Double = 0, val deriv: Double = 0, prevErr: Double = 0) {
+	def work(error: Double, DT: Double = 1): PID = new PID(error, integral + error, (error - prevErr) / DT)
+	def controlAction(kp: Double, ki: Double, kd: Double) = prop * kp + integral * ki + deriv * kd
+}
+```
+
+Notice that the function `work` takes a parameter `DT` with default value `DT = 1`. This value is used in calculating the derivative to account for multiple iterations within one time unit. If time is measured in seconds and there are 100 control actions, then `DT = 0.01`. Since our simulations currently do not depend on the time unit, we can assume that we do 1 control action per time unit, from which it follows that `DT = 1`.
