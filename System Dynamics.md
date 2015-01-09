@@ -57,7 +57,6 @@ As discussed before, delay manifests itself by not responding immediately to the
 ```scala
 object DelayExtension {
 	class DelayObservable[T](obs: Observable[T]) {
-
 		def delay(steps: Int, initVal: T) = (Observable.from(List.fill(steps)(initVal)) ++ obs).slidingBuffer(steps, 1).map(_.head)
 	}
 	
