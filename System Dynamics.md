@@ -42,9 +42,9 @@ def simulation(): Observable[Double] = {
 			.map(setPoint)
 			.zipWith(hitrate)(_ - _)
 			.scan((sum: Double, e: Double) => sum + e)
-			.map { this.k * _ }
+			.map { k * _ }
 			.map(cache)
-			.delay(this.delay, 0.0)
+			.delay(delay, 0.0)
 			.subscribe(hitrate)
 
 		hitrate.subscribe(subscriber)
