@@ -119,7 +119,9 @@ class PI(val prop: Double = 0, val integral: Double = 0) {
 	def work(error: Double): PI = new PI(error, integral + error)
 	def controlAction = prop * kp + integral * ki
 }
+```
 
+```scala
 def simulation(): Observable[Double] = {
 	def setPoint(time: Int): Int = if (time < 20) 15 else if (time < 40) 5 else 20
 	val ss = new SpeedSystem
