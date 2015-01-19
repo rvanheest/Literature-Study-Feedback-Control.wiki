@@ -1,5 +1,5 @@
 ### Content
 * [Introduction](Home)
-* [Feedback Systems](Feedback-Systems)
-* [System Dynamics](System-Dynamics)
+* [Feedback systems](Feedback-Systems)
+* [System dynamics](System-Dynamics)
 * [Controllers](Controllers)
