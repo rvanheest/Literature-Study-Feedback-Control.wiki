@@ -36,7 +36,6 @@ The `Controller` trait holds all components that can be marked as a controller. 
 
 ```scala
 class PIDController(kp: Double, ki: Double, kd: Double = 0.0, integral: Double = 0, deriv: Double = 0, prev: Double = 0)(implicit DT: Double) extends Controller {
-
 	def update(error: Double): PIDController = {
 		val i = integral + DT * error
 		val d = (error - prev) / DT
@@ -53,11 +52,7 @@ A more advanced implementation can be found in `AdvController`, which adds two f
 Regarding the latter feature, this controller can be used to control a heating element. Here a lower bound can be set on 0° Celsius, since it is usually impossible for a heating element to produce negative heat flow.
 
 ```scala
-class AdvController(kp: Double, ki: Double, kd: Double = 0,
-		clamp: (Double, Double) = (-1e10, 1e10), smooth: Double = 1,
-		integral: Double = 0, deriv: Double = 0, prev: Double = 0,
-		unclamped: Boolean = true)(implicit DT: Double) extends Controller {
-
+class AdvController(kp: Double, ki: Double, kd: Double = 0, clamp: (Double, Double) = (-1e10, 1e10), smooth: Double = 1, integral: Double = 0, deriv: Double = 0, prev: Double = 0, unclamped: Boolean = true)(implicit DT: Double) extends Controller {
 	def update(error: Double): AdvController = {
 		val i = if (unclamped) integral + DT * error else integral
 		val d = smooth * (error - prev) / DT + (1 - smooth) * deriv
@@ -77,7 +72,6 @@ Besides controllers, we also might want to make use of other components. These a
 
 ```scala
 class Identity(value: Double = 0) extends Filter {
-
 	def update(u: Double): Identity = new Identity(u)
 	
 	def action = value
@@ -88,7 +82,6 @@ Another filter is the `Integrator`, which takes the sum of its inputs and return
 
 ```scala
 class Integrator(data: Double = 0)(implicit DT: Double) extends Filter {
-
 	def update(u: Double): Integrator = new Integrator(data + u)
 	
 	def action = DT * data
@@ -99,7 +92,6 @@ Finally we present two smoothing filters. The first, `FixedFilter`, calculates t
 
 ```scala
 class FixedFilter(n: Int, data: List[Double] = List()) extends Filter {
-
 	def update(u: Double): FixedFilter = {
 		val list = (if (data.length >= n) data drop 1 else data) :+ u
 		new FixedFilter(n, list)
@@ -113,12 +105,94 @@ The second filter, `RecursiveFilter` is an implementation of the exponential smo
 
 ```scala
 class RecursiveFilter(alpha: Double, y: Double = 0) extends Filter {
-
 	def update(u: Double): RecursiveFilter = {
 		val res = alpha * u + (1 - alpha) * y
 		new RecursiveFilter(alpha, res)
 	}
 	
 	def action = y
+}
+```
+
+###Convenience functions
+Finally we introduce a number of convenience functions with the intention of hiding most of the boilerplate code. First we have a number of basic setpoint functions. These can be used as input for a feedback loop, but can also be composed to get a more complex setpoint function by multiplying the result of such a function with a scalar and/or adding with other functions.
+
+```scala
+object Setpoint {
+	def impulse(t: Int, t0: Int)(implicit DT: Double) = if (math.abs(t - t0) < DT) 1 else 0
+
+	def step(t: Int, t0: Int) = if (t >= t0) 1 else 0
+
+	def doubleStep(t: Int, t0: Int, t1: Int) = if (t >= t0 && t < t1) 1 else 0
+
+	def harmonic(t: Int, t0: Int, tp: Int) = if (t >= t0) math.sin(2 * math.Pi * (t - t0) / tp) else 0
+
+	def relay(t: Int, t0: Int, tp: Int) = if (t >= t0 && math.ceil(math.sin(2 * math.Pi * (t - t0) / tp)) > 0) 1 else 0
+}
+```
+
+Also we provide the boilerplate code for the closed loop. This function is modeled after the extended version of a feedback control system, including the actuator and filter. Here a Scala Extension Method is used to create `interactWith(initVal: Component)` as a shorthand for `obs.scan(initVal)(_ update _).drop(1).map(_ action)`.
+
+![Extended feedback control system](images/Feedback system - extended.png)
+
+```scala
+class ExtendedDoubleObservable(obs: Observable[Double]) {
+	def interactWith(initVal: Component) = {
+		obs.scan(initVal)(_ update _)
+			.drop(1)
+			.map(_ action)
+	}
+}
+implicit def extendDoubleObservable(obs: Observable[Double]) = new ExtendedDoubleObservable(obs)
+```
+
+```scala
+object Loops {
+	def closedLoop(time: Observable[Int], setPoint: Int => Double, controller: Controller, plant: Plant,
+		inverted: Boolean = false, actuator: Filter = new Identity, filter: Filter = new Identity) = {
+		Observable[Double](subscriber => {
+			val y = BehaviorSubject(0.0)
+			y drop 1 subscribe subscriber
+
+			time.map(setPoint)
+				.zipWith(y)(_ - _)
+				.map { e => if (inverted) -e else e }
+				.interactWith(controller)
+				.interactWith(actuator)
+				.interactWith(plant)
+				.interactWith(filter)
+				.subscribe(y)
+		})
+	}
+}
+```
+
+###Running example
+To demonstrate the workings of these basics, let's implement a simple `Plant` (this is the controlled system) and see how this framework performs. First we implement `Boiler` according to some simple physics laws.
+
+```scala
+class Boiler(g: Double = 0.01, y: Double = 0)(implicit DT: Double) extends Plant {
+	def update(u: Double) = new Boiler(g, y + DT * (u - g * y))
+
+	def action = y
+}
+```
+
+Then we can use this plant to give a small example program. We first initialize the `DT` variable (default to `1.0`) and construct a `setpoint` function from one of the convenience functions as well as the time, plant and controller. Finally we put these all in the `closedLoop` function and print the result.
+
+```scala
+object Test extends App {
+
+	implicit val DT = 1.0
+	def setpoint(t: Int) = 10 * Setpoint.doubleStep(t, 1000, 6000)
+
+	val time = Observable from (0 until 15000)
+	val p = new Boiler
+	val c = new PIDController(0.45, 0.01)
+
+	val res = Loops.closedLoop(time, setpoint, c, p)
+	time.zipWith(res)((t, r) => s"$t\t$r").subscribe(println(_))
+
+	StdIn.readLine()
 }
 ```
