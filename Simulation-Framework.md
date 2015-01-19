@@ -1,0 +1,124 @@
+#Simulation
+There are a number of reasons why we need the ability to simulate the behavior of a control system.
+* First of all, the behavior of a control system might be unintuitive or unfamiliar. To develop intuition for the abstract problem we can use simulations and thus get a better understanding of control problems that arise in the real-world.
+* In most cases it is not possible to do extensive testing and experimenting on real-world machines. Often they are too big, too expensive, too expensive, too dangerous or simply not available. And if they are available, tests will mostly be too time consuming to conduct serious experiments. Therefore simulations will suit better.
+* The most difficult part is to implement controllers, filters, etc. according to abstract concepts like *transfer functions*. Simulations can help with a better understanding and make these concepts more concrete.
+* Finally, no control system will ever be put into production unless it has proven itself to function correctly. Therefore, simulations are not *just for fun*, but form a crucial step in the design of a feedback control system.
+
+In this section of the wiki we will discuss a simulation framework that was built for this study. Also we will go over a number of case studies by using this framework.
+
+##Time
+One of the most important parts of the simulation framework is the simulation of time. For computer systems we are presented with a choice between two possible representations. We can use real time (also know as '*wall-clock*' time) where the controlled system evolves according to its own rules and dynamics, independent from control actions. In this case, control actions will usually occur periodically with a fixed time interval between two actions. Another choice is to use control time (also known as '*event time*'). Here the system does not evolve between two control actions, hence the time is synchronous with the control actions. Notice that this is the type of time that was used in the earlier examples.
+
+In a simulation, the time is determined by the number of simulation steps. To convert this to a simulation of real time, we must assume that each simulation step has exactly the same duration (measured in real time). Therefore the steps in the simulation correspond to a certain duration in real time. Hence we need a conversion factor `DT` that translates simulation steps into real time durations.
+
+##Simulation framework
+In order to model every component in the simulation framework, we use a `Component` trait (or interface) containing two functions: `update` and `action`. The former is used to represent the component's state in the *next* simulation step, based on its current state and an update parameter `u`. The latter is used to calculate the action that needs to be taken at in the *current* simulation step. For later identifying purposes, we extend this trait three times: `Controller`, `Filter` and `Plant`.
+
+```scala
+trait Component {
+	def update(u: Double): Component
+	def action: Double
+}
+trait Controller extends Component {
+	override def update(error: Double): Controller 
+}
+trait Filter extends Component {
+	override def update(u: Double): Filter
+}
+trait Plant extends Component {
+	override def update(u: Double): Plant
+}
+```
+
+###Controller
+The `Controller` trait holds all components that can be marked as a controller. An example of this, which we have seer earlier, is the `PIDController`. Here `update` calculates the new integral and derivative components of this controller and returns a new instance with these new values, whereas `action` calculates the value of the control action, which serves as an input for the controlled system (in this framework referred to as `Plant`). Notice that here the earlier discussed `DT` factor enters the calculations twice.
+
+```scala
+class PIDController(kp: Double, ki: Double, kd: Double = 0.0, integral: Double = 0, deriv: Double = 0, prev: Double = 0)(implicit DT: Double) extends Controller {
+
+	def update(error: Double): PIDController = {
+		val i = integral + DT * error
+		val d = (error - prev) / DT
+		
+		new PIDController(kp, ki, kd, i, d, error)
+	}
+
+	def action = prev * kp + integral * ki + deriv * kd
+}
+```
+
+A more advanced implementation can be found in `AdvController`, which adds two features to `PIDController`. First it has a filter for smoothing the derivative term. Supplying a positive value `0 < s < 1` will result in applying a recursive filter on the derivative term. Furthermore a parameter `clamp` is added, which prevents *integrator windups*. This means that when the controller's output exceeds a certain limit (defined by `clamp`), the controller will not update its value during the next round.
+
+Regarding the latter feature, this controller can be used to control a heating element. Here a lower bound can be set on 0° Celsius, since it is usually impossible for a heating element to produce negative heat flow.
+
+```scala
+class AdvController(kp: Double, ki: Double, kd: Double = 0,
+		clamp: (Double, Double) = (-1e10, 1e10), smooth: Double = 1,
+		integral: Double = 0, deriv: Double = 0, prev: Double = 0,
+		unclamped: Boolean = true)(implicit DT: Double) extends Controller {
+
+	def update(error: Double): AdvController = {
+		val i = if (unclamped) integral + DT * error else integral
+		val d = smooth * (error - prev) / DT + (1 - smooth) * deriv
+		
+		val u = kp * error + ki * integral + kd * deriv
+		val un = clamp._1 < u && u < clamp._2
+		
+		new AdvController(kp, ki, kd, clamp, smooth, i, d, error, un)
+	}
+
+	def action = prev * kp + integral * ki + deriv * kd
+}
+```
+
+###Filters and actuators
+Besides controllers, we also might want to make use of other components. These are the actuators and filters, which all extend the `Filter` trait. The most obvious one (`Identity`) just reproduces its input value and emits that as its output. This filter can be used as a default argument if in fact no filter is needed.
+
+```scala
+class Identity(value: Double = 0) extends Filter {
+
+	def update(u: Double): Identity = new Identity(u)
+	
+	def action = value
+}
+```
+
+Another filter is the `Integrator`, which takes the sum of its inputs and returns its current value. Notice that since we are calculating an integral here and that therefore we need to multiply the sum by factor DT to convert from simulated steps to real time.
+
+```scala
+class Integrator(data: Double = 0)(implicit DT: Double) extends Filter {
+
+	def update(u: Double): Integrator = new Integrator(data + u)
+	
+	def action = DT * data
+}
+```
+
+Finally we present two smoothing filters. The first, `FixedFilter`, calculates the unweighted average of the last `n` elements.
+
+```scala
+class FixedFilter(n: Int, data: List[Double] = List()) extends Filter {
+
+	def update(u: Double): FixedFilter = {
+		val list = (if (data.length >= n) data drop 1 else data) :+ u
+		new FixedFilter(n, list)
+	}
+	
+	def action = data.sum / data.length
+}
+```
+
+The second filter, `RecursiveFilter` is an implementation of the exponential smoothing algorithm. This adds the current value `u` to the previous filter output in order to return the current step's output.
+
+```scala
+class RecursiveFilter(alpha: Double, y: Double = 0) extends Filter {
+
+	def update(u: Double): RecursiveFilter = {
+		val res = alpha * u + (1 - alpha) * y
+		new RecursiveFilter(alpha, res)
+	}
+	
+	def action = y
+}
+```
