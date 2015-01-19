@@ -1,4 +1,4 @@
-#Feedback Systems
+#Feedback systems
 The technique studied in this repository is based on the *feedback principle*:
 > Continuously compare the actual output to its desired reference value; then apply a change to the system inputs that counteracts any deviation of the actual output from the reference.
 
