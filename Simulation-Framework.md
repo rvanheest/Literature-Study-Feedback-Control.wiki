@@ -182,7 +182,6 @@ Then we can use this plant to give a small example program. We first initialize 
 
 ```scala
 object Test extends App {
-
 	implicit val DT = 1.0
 	def setpoint(t: Int) = 10 * Setpoint.doubleStep(t, 1000, 6000)
 
