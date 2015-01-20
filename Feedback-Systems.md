@@ -67,7 +67,7 @@ def simulation(): Observable[Double] = {
 			.map(cache)									// calculate newest output
 			.subscribe(hitrate)
 
-		hitrate.subscribe(subscriber)
+		hitrate.drop(1).subscribe(subscriber)
 		hitrate.onNext(0.0)
 	})
 }
