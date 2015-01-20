@@ -31,7 +31,7 @@ def simulation(): Observable[Int] = {
 
 	Observable(subscriber => {
 		val speed = BehaviorSubject(ss.speed)
-		speed.subscribe(subscriber)
+		speed.drop(1).subscribe(subscriber)
 		
 		Observable.from(0 until 40)
 			.map(setPoint)
@@ -79,7 +79,7 @@ def simulation(): Observable[Double] = {
 	
 	Observable(subscriber => {
 		val speed = BehaviorSubject(ss.speed)
-		speed.subscribe(subscriber)
+		speed.drop(1).subscribe(subscriber)
 		
 		Observable.from(0 until 60)
 			.map(setPoint)
@@ -133,7 +133,7 @@ def simulation(): Observable[Double] = {
 	
 	Observable(subscriber => {
 		val speed = BehaviorSubject(ss.speed)
-		speed.subscribe(subscriber)
+		speed.drop(1).subscribe(subscriber)
 		
 		Observable.from(0 until 60)
 			.map(setPoint)
