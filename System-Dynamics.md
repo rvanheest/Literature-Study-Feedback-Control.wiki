@@ -47,7 +47,7 @@ def simulation(): Observable[Double] = {
 			.delay(delay, 0.0)
 			.subscribe(hitrate)
 
-		hitrate.drop(1).subscribe(subscriber)
+		hitrate.subscribe(subscriber)
 	})
 }
 ```
