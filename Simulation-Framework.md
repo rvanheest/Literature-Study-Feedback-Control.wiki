@@ -148,7 +148,7 @@ implicit def extendDoubleObservable(obs: Observable[Double]) = new ExtendedDoubl
 
 ```scala
 object Loops {
-	def closedLoop(time: Observable[Int], setPoint: Int => Double, controller: Controller, plant: Plant,
+	def closedLoop(time: Observable[Long], setPoint: Long => Double, controller: Controller, plant: Plant,
 		inverted: Boolean = false, actuator: Filter = new Identity, filter: Filter = new Identity) = {
 		Observable[Double](subscriber => {
 			val y = BehaviorSubject(0.0)
@@ -183,15 +183,16 @@ Then we can use this plant to give a small example program. We first initialize 
 ```scala
 object Test extends App {
 	implicit val DT = 1.0
-	def setpoint(t: Int) = 10 * Setpoint.doubleStep(t, 1000, 6000)
+	def setpoint(t: Long) = 10 * Setpoint.doubleStep(t, 10, 60)
 
-	val time = Observable from (0 until 15000)
+	val time = Observable from (0 until 150)
 	val p = new Boiler
 	val c = new PIDController(0.45, 0.01)
 
-	val res = Loops.closedLoop(time, setpoint, c, p)
-	time.zipWith(res)((t, r) => s"$t\t$r").subscribe(println(_))
-
-	StdIn.readLine()
+	Loops.closedLoop(time map (_ toLong), setpoint, c, p)
 }
 ```
+
+This results in the following simulation plot:
+
+![Boiler simulation](images/BoilerPlot.png)
