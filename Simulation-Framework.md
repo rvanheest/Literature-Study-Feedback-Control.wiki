@@ -13,29 +13,32 @@ One of the most important parts of the simulation framework is the simulation of
 In a simulation, the time is determined by the number of simulation steps. To convert this to a simulation of real time, we must assume that each simulation step has exactly the same duration (measured in real time). Therefore the steps in the simulation correspond to a certain duration in real time. Hence we need a conversion factor `DT` that translates simulation steps into real time durations.
 
 ##Simulation framework
-In order to model every component in the simulation framework, we use a `Component` trait (or interface) containing two functions: `update` and `action`. The former is used to represent the component's state in the *next* simulation step, based on its current state and an update parameter `u`. The latter is used to calculate the action that needs to be taken at in the *current* simulation step. For later identifying purposes, we extend this trait three times: `Controller`, `Filter` and `Plant`.
+In order to model every component in the simulation framework, we use a `Component` trait (or interface) containing two abstract functions: `update` and `action`. The former is used to iterate to the component's state in the *next* simulation step, based on its current state and an update parameter `u`. The latter is used to calculate the action that needs to be taken at in the *current* simulation step. Furthermore it should be noticed that components can be concatenated in order to compose more complex components; in other words, `Component` can be viewed as a monoid.
 
 ```scala
 trait Component {
 	def update(u: Double): Component
 	def action: Double
-}
-trait Controller extends Component {
-	override def update(error: Double): Controller 
-}
-trait Filter extends Component {
-	override def update(u: Double): Filter
-}
-trait Plant extends Component {
-	override def update(u: Double): Plant
+
+	def ++(other: Component): Component = {
+		val self = this
+		new Component {
+			def update(u: Double): Component = {
+				val thisComp = self.update(u)
+				thisComp ++ other.update(thisComp.action)
+			}
+			
+			def action: Double = other.action
+		}
+	}
 }
 ```
 
 ###Controller
-The `Controller` trait holds all components that can be marked as a controller. An example of this, which we have seer earlier, is the `PIDController`. Here `update` calculates the new integral and derivative components of this controller and returns a new instance with these new values, whereas `action` calculates the value of the control action, which serves as an input for the controlled system (in this framework referred to as `Plant`). Notice that here the earlier discussed `DT` factor enters the calculations twice.
+Controllers convert the tracking error in a system input. As discussed before, the most common controller is the `PIDController`. Here `update` calculates the new integral and derivative components of this controller and returns a new instance with these new values, whereas `action` calculates the value of the control action, which serves as an input for the controlled system. Notice that here the earlier discussed `DT` factor enters the calculations twice.
 
 ```scala
-class PIDController(kp: Double, ki: Double, kd: Double = 0.0, integral: Double = 0, deriv: Double = 0, prev: Double = 0)(implicit DT: Double) extends Controller {
+class PIDController(kp: Double, ki: Double, kd: Double = 0.0, integral: Double = 0, deriv: Double = 0, prev: Double = 0)(implicit DT: Double) extends Component {
 	def update(error: Double): PIDController = {
 		val i = integral + DT * error
 		val d = (error - prev) / DT
@@ -52,7 +55,7 @@ A more advanced implementation can be found in `AdvController`, which adds two f
 Regarding the latter feature, this controller can be used to control a heating element. Here a lower bound can be set on 0° Celsius, since it is usually impossible for a heating element to produce negative heat flow.
 
 ```scala
-class AdvController(kp: Double, ki: Double, kd: Double = 0, clamp: (Double, Double) = (-1e10, 1e10), smooth: Double = 1, integral: Double = 0, deriv: Double = 0, prev: Double = 0, unclamped: Boolean = true)(implicit DT: Double) extends Controller {
+class AdvController(kp: Double, ki: Double, kd: Double = 0, clamp: (Double, Double) = (-1e10, 1e10), smooth: Double = 1, integral: Double = 0, deriv: Double = 0, prev: Double = 0, unclamped: Boolean = true)(implicit DT: Double) extends Component {
 	def update(error: Double): AdvController = {
 		val i = if (unclamped) integral + DT * error else integral
 		val d = smooth * (error - prev) / DT + (1 - smooth) * deriv
@@ -68,10 +71,10 @@ class AdvController(kp: Double, ki: Double, kd: Double = 0, clamp: (Double, Doub
 ```
 
 ###Filters and actuators
-Besides controllers, we also might want to make use of other components. These are the actuators and filters, which all extend the `Filter` trait. The most obvious one (`Identity`) just reproduces its input value and emits that as its output. This filter can be used as a default argument if in fact no filter is needed.
+Besides controllers, we also might want to make use of other components. These are the actuators and filters. The most obvious one (`Identity`) just reproduces its input value and emits that as its output. This filter can be used as a default argument if in fact no filter is needed.
 
 ```scala
-class Identity(value: Double = 0) extends Filter {
+class Identity(value: Double = 0) extends Component {
 	def update(u: Double): Identity = new Identity(u)
 	
 	def action = value
@@ -81,7 +84,7 @@ class Identity(value: Double = 0) extends Filter {
 Another filter is the `Integrator`, which takes the sum of its inputs and returns its current value. Notice that since we are calculating an integral here and that therefore we need to multiply the sum by factor DT to convert from simulated steps to real time.
 
 ```scala
-class Integrator(data: Double = 0)(implicit DT: Double) extends Filter {
+class Integrator(data: Double = 0)(implicit DT: Double) extends Component {
 	def update(u: Double): Integrator = new Integrator(data + u)
 	
 	def action = DT * data
@@ -91,7 +94,7 @@ class Integrator(data: Double = 0)(implicit DT: Double) extends Filter {
 Finally we present two smoothing filters. The first, `FixedFilter`, calculates the unweighted average of the last `n` elements.
 
 ```scala
-class FixedFilter(n: Int, data: List[Double] = List()) extends Filter {
+class FixedFilter(n: Int, data: List[Double] = List()) extends Component {
 	def update(u: Double): FixedFilter = {
 		val list = (if (data.length >= n) data drop 1 else data) :+ u
 		new FixedFilter(n, list)
@@ -104,7 +107,7 @@ class FixedFilter(n: Int, data: List[Double] = List()) extends Filter {
 The second filter, `RecursiveFilter` is an implementation of the exponential smoothing algorithm. This adds the current value `u` to the previous filter output in order to return the current step's output.
 
 ```scala
-class RecursiveFilter(alpha: Double, y: Double = 0) extends Filter {
+class RecursiveFilter(alpha: Double, y: Double = 0) extends Component {
 	def update(u: Double): RecursiveFilter = {
 		val res = alpha * u + (1 - alpha) * y
 		new RecursiveFilter(alpha, res)
@@ -131,7 +134,7 @@ object Setpoint {
 }
 ```
 
-Also we provide the boilerplate code for the closed loop. This function is modeled after the extended version of a feedback control system, including the actuator and filter. Here a Scala Extension Method is used to create `interactWith(initVal: Component)` as a shorthand for `obs.scan(initVal)(_ update _).drop(1).map(_ action)`.
+Also we provide the boilerplate code for multiple types of loops. For now we discuss the `closedLoop` and come back later to other types of loops. This function is modeled after the extended version of a feedback control system, including the actuator and filter. Here a Scala Extension Method is used to create `interactWith(initVal: Component)` as a shorthand for `obs.scan(initVal)(_ update _).drop(1).map(_ action)`.
 
 ![Extended feedback control system](images/Feedback system - extended.png)
 
@@ -148,8 +151,7 @@ implicit def extendDoubleObservable(obs: Observable[Double]) = new ExtendedDoubl
 
 ```scala
 object Loops {
-	def closedLoop(time: Observable[Long], setPoint: Long => Double, controller: Controller, plant: Plant,
-		inverted: Boolean = false, actuator: Filter = new Identity, filter: Filter = new Identity) = {
+	def closedLoop(time: Observable[Long], setPoint: Long => Double, controller: Component, plant: Component, inverted: Boolean = false, actuator: Component = new Identity, filter: Component = new Identity) = {
 		Observable[Double](subscriber => {
 			val y = BehaviorSubject(0.0)
 			y drop 1 subscribe subscriber
@@ -157,28 +159,27 @@ object Loops {
 			time.map(setPoint)
 				.zipWith(y)(_ - _)
 				.map { e => if (inverted) -e else e }
-				.interactWith(controller)
-				.interactWith(actuator)
-				.interactWith(plant)
-				.interactWith(filter)
+				.interactWith(controller ++ actuator ++ plant ++ filter)
 				.subscribe(y)
 		})
 	}
 }
 ```
 
+Notice that here the `++` operator is used to concat the controller, actuator, plant and filter, rather than `obs.interactWith(controller).interactWith(actuator).interactWith(plant).interactWith(filter)`.
+
 ###Running example
-To demonstrate the workings of these basics, let's implement a simple `Plant` (this is the controlled system) and see how this framework performs. First we implement `Boiler` according to some simple physics laws.
+To demonstrate the workings of these basics, let's implement a simple `Plant` (this is the controlled system) and see how this framework performs. First we implement `Boiler`:
 
 ```scala
-class Boiler(g: Double = 0.01, y: Double = 0)(implicit DT: Double) extends Plant {
+class Boiler(g: Double = 0.01, y: Double = 0)(implicit DT: Double) extends Component {
 	def update(u: Double) = new Boiler(g, y + DT * (u - g * y))
 
 	def action = y
 }
 ```
 
-Then we can use this plant to give a small example program. We first initialize the `DT` variable (default to `1.0`) and construct a `setpoint` function from one of the convenience functions as well as the time, plant and controller. Finally we put these all in the `closedLoop` function and print the result.
+Then we can use this plant to create a small example program. We first initialize the `DT` variable (default to `1.0`) and construct a `setpoint` function from one of the convenience functions as well as the time, plant and controller. Finally we put these all in the `closedLoop` function and print the result.
 
 ```scala
 object Test extends App {
