@@ -1,4 +1,10 @@
+#Cache
+In computer science caches are used in various places in order to speed up the response to common queries or requests. Instead of doing a long and slow calculation or disk operation we can just grab it from memory. A good metric for how well the cache functions is the hit rate, which is the success rate of requests. This metric can be influenced by altering the cache size as well as by which requests are done. So, keeping the cache size constant can obtain a 100% hit rate if always the same request is done, but also might obtain a much lower hit rate if many different requests are done.
 
+Unfortunately in practice we cannot control which requests are done, hence we can only adjust the size in order to increase the hit rate. Although in theory we could make the cache infinitely big, in practice we have a limited amount of space. To be more specific, we want to maintain a certain hit rate with as few space as possible.
+
+##System design
+We are going to construct a feedback control system that controls the cache size and hence tries to maintain a certain hit rate. A first hurdle is to choose an output quantity. Although a cache's output actually is the result of the request, we are only interested in whether or not this result was already in the cache. Therefore the cache's output can be modelled as a Boolean variable. The hit rate is then defined as the *trailing average number of successes over the last k requests*
 
 # Dit zijn voor nu *aantekeningen*!!!
 
