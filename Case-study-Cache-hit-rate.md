@@ -57,6 +57,7 @@ From these simulations we can derive that if we want a hit rate of 0.7, we need 
 
 ###Dynamic response
 ![Dynamic response - experiment data](images/cache/Dynamic response - data.png)
+
 ![Dynamic response - analysed](images/cache/Dynamic response.png)
 
 # Dit zijn voor nu *aantekeningen*!!!
