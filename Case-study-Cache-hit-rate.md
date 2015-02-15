@@ -8,9 +8,52 @@ We are going to construct a feedback control system that controls the cache size
 
 This directly gives us a second hurdle, this time a more mathematical one: *how large does k need to be*? In order to answer this question, we need to observe that (since each request results either in success or failure) requests can be regarded as Bernoulli trials. From the [classical central limit theorem](http://en.wikipedia.org/wiki/Central_limit_theorem#Classical_CLT) it follows that the standard deviation of Bernoulli trials with size *k* is approximately 0.5/√*k*. If we want to have good control, we need to know the success rate to within 5% or better, hence *k* needs to be approximately 100.
 
-Having solved these two issues we can now construct our feedback control system around the actual cache:
+Having solved these two issues we can now construct our feedback control system around the actual cache. To convert the Boolean results of the case into hit rates we will use a [FixedFilter](https://github.com/rvanheest/Literature-Study-Feedback-Control/wiki/Simulation-Framework#filters-and-actuators)
 
 ![Cache loop model](images/cache/Loop model.png)
+
+##Controller settings
+After having constructed the feedback system, we need to decide what kind of controller we will use. The most obvious candidate is the PID controller, which needs two or three parameters (depending on using it as a PI controller or PID controller). The parameters of this controller will make *the* difference between a good or bad functioning system; therefore choosing the correct values is an important task.
+
+In order to retrieve these values, we need to take a closer look at the controlled system (the cache) first and discover what it's behavior is. First we will look at the **static process characteristics**, which determines what the size and direction of the ultimate change in the process output is when an input of a certain size is applied. When the static behavior is known, we can use its results to determine the **dynamic response**: how long does it take for the system to respond to a sudden input change? Notice that both these experiments are done in an open-loop setting and without a controller. In the case of our cache we consider the controlled system to be the cache combined with the FixedFilter.
+
+To measure the static process characteristics we just have to turn on the controlled system, apply a steady input value, wait until the system has settled down and record the output. We do this in the following code sample. The demand is drawn from a gaussian distribution with mean 0 and variance `demandWidth`. Then we construct the controlled system and follow the procedure described above: 
+
+```scala
+def simulation(): Observable[(Double, Double)] = {
+	val demandWidth = 15
+	def demand(t: Long) = math floor gaussian(0, demandWidth) toInt
+
+	val p = new Cache(0, demand) map(if (_) 1.0 else 0.0)
+	val f = new FixedFilter(100)
+	staticTest(p ++ f, 150, 100, 5, 3000)
+}
+
+def gaussian(mean: Double, stdDev: Double) = new Random().nextGaussian() * stdDev + mean
+
+def staticTest[A](initPlant: Component[Double, A], umax: Int, stepMax: Int, repeatMax: Int, tMax: Int): Observable[(Double, A)] = {
+	val steps = (0 until stepMax).toObservable.observeOn(ComputationScheduler())
+	val repeats = (0 until repeatMax).toObservable
+	val ts = (0 until tMax).toObservable
+	staticTest(initPlant, umax, steps, repeats, ts)
+}
+
+def staticTest[A](initPlant: Component[Double, A], umax: Int, steps: Observable[Int], repeats: Observable[Int], ts: Observable[Int]): Observable[(Double, A)] = {
+	for {
+		i <- steps
+		u <- steps.size.single map { i.toDouble * umax / _ }
+		plant <- repeats map { r => initPlant }
+		y <- ts map (_ => u) interactWith plant last
+	} yield (u, y)
+}
+```
+
+Since we are working with some form of a stochastic process, we need to take into account that the pattern of requests might vary from time to time. Therefore we will simulate multiple scenarios of the static process characteristics with different values for `demandWidth`:
+
+![Cache - static process characteristics](images/cache/Static process characteristics.png)
+
+
+
 
 
 
