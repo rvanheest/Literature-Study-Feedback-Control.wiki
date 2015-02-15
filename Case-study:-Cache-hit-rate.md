@@ -8,39 +8,12 @@ We are going to construct a feedback control system that controls the cache size
 
 This directly gives us a second hurdle, this time a more mathematical one: *how large does k need to be*? In order to answer this question, we need to observe that (since each request results either in success or failure) requests can be regarded as Bernoulli trials. From the [classical central limit theorem](http://en.wikipedia.org/wiki/Central_limit_theorem#Classical_CLT) it follows that the standard deviation of Bernoulli trials with size *k* is approximately 0.5/√*k*. If we want to have good control, we need to know the success rate to within 5% or better, hence *k* needs to be approximately 100.
 
-
+Having solved these two issues we can now construct our feedback control system around the actual cache:
+![Cache loop model](images\cache\Loop model.png)
 
 
 
 # Dit zijn voor nu *aantekeningen*!!!
-
-#Cache hit rate
-
-Controlled system = cache (web/database/...) with 'most recently accessed' protocol
-control input: cache size
-maintain a hit rate (success rate of requests) - eg. 70% of requests fulfilled
-goal: keep cache as small as possible
-
-control output:
-	request => hit/miss => Boolean variable
-	hit rate = 'average' #successes over k requests
-		smoothing filter is used for calculating the trailing average
-	size k:
-		requests are Bernoulli trials
-		"The uncertainty associated with estimating the success rate of Bernoulli trials from a sample of size k is approximately 0.5/sqrt(k)."
-		for accurate success rate k = 100
-		(central limit theorem seems to be involved???)
-	smoothing filter separate or part of plant?
-		1. filter in return path of control loop
-		2. part of cache => hiding Boolean hit/miss
-		filter has long memory (k = 100)
-		filter alters dynamics of controlled system
-		=> part of cache (nontrivial dynamics are bundled into 1 component
-	time:
-		1. requests and control actions synchronous: each resquest => new output value
-		2. requests independently from control actions (multithreaded)
-		choosen for 1st (since other examples are all 2nd choice)
-
 # Deel 2
 Theory of feedback systems is based on Laplace transform
 express function of time t as a function of frequency s
