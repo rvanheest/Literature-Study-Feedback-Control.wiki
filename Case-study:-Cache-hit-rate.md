@@ -9,7 +9,8 @@ We are going to construct a feedback control system that controls the cache size
 This directly gives us a second hurdle, this time a more mathematical one: *how large does k need to be*? In order to answer this question, we need to observe that (since each request results either in success or failure) requests can be regarded as Bernoulli trials. From the [classical central limit theorem](http://en.wikipedia.org/wiki/Central_limit_theorem#Classical_CLT) it follows that the standard deviation of Bernoulli trials with size *k* is approximately 0.5/√*k*. If we want to have good control, we need to know the success rate to within 5% or better, hence *k* needs to be approximately 100.
 
 Having solved these two issues we can now construct our feedback control system around the actual cache:
-![Cache loop model](images\cache\Loop model.png)
+
+![Cache loop model](\images\cache\Loop model.png)
 
 
 
