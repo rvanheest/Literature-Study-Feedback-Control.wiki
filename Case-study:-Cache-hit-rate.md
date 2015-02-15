@@ -10,7 +10,7 @@ This directly gives us a second hurdle, this time a more mathematical one: *how 
 
 Having solved these two issues we can now construct our feedback control system around the actual cache:
 
-![Cache loop model](\images\cache\Loop model.png)
+![Cache loop model](images/cache/Loop model.png)
 
 
 
