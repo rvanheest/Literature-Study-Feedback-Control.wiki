@@ -8,12 +8,51 @@ We are going to construct a feedback control system that controls the cache size
 
 This directly gives us a second hurdle, this time a more mathematical one: *how large does k need to be*? In order to answer this question, we need to observe that (since each request results either in success or failure) requests can be regarded as Bernoulli trials. From the [classical central limit theorem](http://en.wikipedia.org/wiki/Central_limit_theorem#Classical_CLT) it follows that the standard deviation of Bernoulli trials with size *k* is approximately 0.5/√*k*. If we want to have good control, we need to know the success rate to within 5% or better, hence *k* needs to be approximately 100.
 
-Having solved these two issues we can now construct our feedback control system around the actual cache. To convert the Boolean results of the case into hit rates we will use a [FixedFilter](https://github.com/rvanheest/Literature-Study-Feedback-Control/wiki/Simulation-Framework#filters-and-actuators)
+Having solved these two issues we can now construct our feedback control system around the actual cache. To convert the Boolean results of the case into hit rates we will use a [FixedFilter](https://github.com/rvanheest/Literature-Study-Feedback-Control/wiki/Simulation-Framework#filters-and-actuators).
 
 ![Cache loop model](images/cache/Loop model.png)
 
+The cache can now be implemented as follows:
+
+```scala
+class Cache(size: Int, demand: Long => Int, internalTime: Long = 0, cache: Map[Int, Long] = Map(), res: Boolean = false) extends Component[Double, Boolean] {
+
+	def update(u: Double): Cache = {
+		val time = internalTime + 1
+		val newSize = math.max(0, math floor u)
+		val item = demand(time)
+
+		if (cache contains item) {
+			val newCache = cache + (item -> time)
+
+			new Cache(newSize toInt, demand, time, newCache, true)
+		}
+		else if (cache.size >= size) {
+			val n = 1 + cache.size - size
+			val vk = cache map { case (i, l) => (l, i) }
+			val newCache = (cache /: vk.map { case (l, _) => l }.toList.sorted.take(n).map(vk(_)))(_ - _)
+
+			new Cache(newSize.toInt, demand, time, newCache + (item -> time), false)
+		}
+		else {
+			val newCache = cache + (item -> time)
+
+			new Cache(newSize.toInt, demand, time, newCache, false)
+		}
+	}
+
+	def action: Boolean = res
+
+	def monitor = Map("Cache hit rate" -> action, "Cache size" -> cache.size)
+}
+```
+
 ##Controller settings
-After having constructed the feedback system, we need to decide what kind of controller we will use. The most obvious candidate is the PID controller, which needs two or three parameters (depending on using it as a PI controller or PID controller). The parameters of this controller will make *the* difference between a good or bad functioning system; therefore choosing the correct values is an important task.
+After having constructed the feedback system, we need to decide what kind of controller we will use. The most obvious candidate is the PID controller, which needs two or three parameters (depending on using it as a PI controller or PID controller). As discussed [previously](https://github.com/rvanheest/Literature-Study-Feedback-Control/wiki/Controllers), a PID controller is the sum of the proportional, integral and derivative control:
+
+![PID control equation](equations/PID control.png)
+
+The parameters of this controller (![kp](equations/kp.png), ![ki](equations/ki.png) and ![kd](equations/kd.png)) will make *the* difference between a good or bad functioning system; therefore choosing the correct values is an important task.
 
 In order to retrieve these values, we need to take a closer look at the controlled system (the cache) first and discover what it's behavior is. First we will look at the **static process characteristics**, which determines what the size and direction of the ultimate change in the process output is when an input of a certain size is applied. When the static behavior is known, we can use its results to determine the **dynamic response**: how long does it take for the system to respond to a sudden input change? Notice that both these experiments are done in an open-loop setting and without a controller. In the case of our cache we consider the controlled system to be the cache combined with the FixedFilter.
 
@@ -44,7 +83,7 @@ def staticTest[A](initPlant: Component[Double, A], umax: Int, steps: Observable[
 		i <- steps
 		u <- steps.size.single map { i.toDouble * umax / _ }
 		plant <- repeats map { r => initPlant }
-		y <- ts map (_ => u) interactWith plant last
+		y <- (ts map (_ => u) scan(plant))(_ update _) drop 1 map (_ action) last
 	} yield (u, y)
 }
 ```
@@ -53,10 +92,22 @@ Since we are working with some form of a stochastic process, we need to take int
 
 ![Cache - static process characteristics](images/cache/Static process characteristics.png)
 
-From these simulations we can derive that if we want a hit rate of 0.7, we need a cache size of about 40 to 70, assuming that a demandWidth of 15 is the most common situation.
+From these simulations we can derive that if we want a hit rate of 0.7, we need a cache size of about 40-70, assuming that a demandWidth of 15-35 is the most common situation.
 
 ###Dynamic response
+The next step in determining the parameters of the PID controller is to conduct a step test to measure the dynamic response of the system. Performing this experiment is just a matter of turning on the system and observing what happens. First let the system be at rest initially (zero input). Then apply a sudden (preferably large) input change and record the development of the output value over time. If possible, do this a number of times in order to get a good signal-to-noise ratio.
+
+```scala
+def stepResponse[A, B](time: Observable[Long], setPoint: Long => A, plant: Component[A, B]): Observable[B] = {
+	(time map setPoint scan plant)(_ update _) drop 1 map (_ action)
+}
+```
+
+Doing so with the implementation of a cache will yield the following data, gathered over the course of 5 iterations.
+
 ![Dynamic response - experiment data](images/cache/Dynamic response - data.png)
+
+
 
 ![Dynamic response - analysed](images/cache/Dynamic response.png)
 
