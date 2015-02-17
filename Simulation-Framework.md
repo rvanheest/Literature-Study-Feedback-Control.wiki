@@ -13,22 +13,37 @@ One of the most important parts of the simulation framework is the simulation of
 In a simulation, the time is determined by the number of simulation steps. To convert this to a simulation of real time, we must assume that each simulation step has exactly the same duration (measured in real time). Therefore the steps in the simulation correspond to a certain duration in real time. Hence we need a conversion factor `DT` that translates simulation steps into real time durations.
 
 ##Simulation framework
-In order to model every component in the simulation framework, we use a `Component` trait (or interface) containing two abstract functions: `update` and `action`. The former is used to iterate to the component's state in the *next* simulation step, based on its current state and an update parameter `u`. The latter is used to calculate the action that needs to be taken at in the *current* simulation step. Furthermore it should be noticed that components can be concatenated in order to compose more complex components; in other words, `Component` can be viewed as a monoid.
+In order to model every component in the simulation framework, we use a `Component` trait (or interface) containing two abstract functions: `update` and `action`. The former is used to iterate to the component's state in the *next* simulation step, based on its current state and an update parameter `u`. The latter is used to calculate the action that needs to be taken at in the *current* simulation step. To see what is going on inside a component, another abstract function `monitor` is provided that returns a `Map[String, AnyVal]`. This needs to be implemented on each component.
+
+Furthermore it should be noticed that components can be concatenated in order to compose more complex components. In other words, `Component` can be viewed as a Monoid, hence the `++` operator. Also, we can implement `map` on a `Component` in order to apply functions to the output signal of a component.
 
 ```scala
 trait Component[I, O] {
 	def update(u: I): Component[I, O]
 	def action: O
+	def monitor: Map[String, AnyVal]
 
 	def ++[Y](other: Component[O, Y]): Component[I, Y] = {
 		val self = this
 		new Component[I, Y] {
 			def update(u: I): Component[I, Y] = {
-				val thisComp = self.update(u)
-				thisComp ++ other.update(thisComp.action)
+				val thisComp = self update u
+				val otherComp = other update thisComp.action
+				thisComp ++ otherComp
 			}
 			
 			def action: Y = other.action
+		}
+	}
+
+	def map[Y](f: O => Y): Component[I, Y] = {
+		val self = this
+		new Component[I, Y] {
+			def update(u: I): Component[I, Y] = self update u map f
+
+			def action: Y = f(self action)
+
+			def monitor = self.monitor
 		}
 	}
 }
@@ -47,6 +62,8 @@ class PIDController(kp: Double, ki: Double, kd: Double = 0.0, integral: Double =
 	}
 
 	def action = prev * kp + integral * ki + deriv * kd
+
+	def monitor = Map("PID controller" -> action)
 }
 ```
 
@@ -67,6 +84,8 @@ class AdvController(kp: Double, ki: Double, kd: Double = 0, clamp: (Double, Doub
 	}
 
 	def action = prev * kp + integral * ki + deriv * kd
+
+	def monitor = Map("Advanced controller" -> action)
 }
 ```
 
@@ -78,6 +97,8 @@ class Identity[A](value: A = 0) extends Component[A, A] {
 	def update(u: A): Identity[A] = new Identity(u)
 	
 	def action = value
+
+	def monitor = Map("Identity" -> action)
 }
 ```
 
@@ -88,6 +109,8 @@ class Integrator(data: Double = 0)(implicit DT: Double) extends Component[Double
 	def update(u: Double): Integrator = new Integrator(data + u)
 	
 	def action = DT * data
+
+	def monitor = Map("Integrator" -> action)
 }
 ```
 
@@ -101,6 +124,8 @@ class FixedFilter(n: Int, data: List[Double] = List()) extends Component[Double,
 	}
 	
 	def action = data.sum / data.length
+
+	def monitor = Map("Fixed filter" -> action)
 }
 ```
 
@@ -114,6 +139,8 @@ class RecursiveFilter(alpha: Double, y: Double = 0) extends Component[Double, Do
 	}
 	
 	def action = y
+
+	def monitor = Map("Recursive filter" -> action)
 }
 ```
 
@@ -134,19 +161,9 @@ object Setpoint {
 }
 ```
 
-Also we provide the boilerplate code for multiple types of loops. For now we discuss the `closedLoop` and come back later to other types of loops. This function is modeled after the extended version of a feedback control system, including the actuator and filter. Here a Scala Extension Method is used to create `interactWith` as a shorthand for `obs.scan(initVal)(_ update _) drop 1 map (_ action)`.
+Also we provide the boilerplate code for multiple types of loops. For now we discuss the `closedLoop` and come back later to other types of loops. This function is modeled after the extended version of a feedback control system, including the actuator and filter.
 
 ![Extended feedback control system](images/Feedback system - extended.png)
-
-```scala
-class ExtendedObservable[T](obs: Observable[T]) {
-	def interactWith[S](initVal: Component[T, S]): Observable[S] = {
-		obs.scan(initVal)(_ update _) drop 1 map (_ action)
-	}
-}
-
-implicit def extendObservable[T](obs: Observable[T]) = new ExtendedObservable(obs)
-```
 
 ```scala
 object Loops {
@@ -157,18 +174,18 @@ object Loops {
 			y drop 1 subscribe subscriber
 			
 			time.map(setPoint)
-				.onBackpressureBuffer
 				.zipWith(y)(_ - _)
-				.onBackpressureBuffer
-				.map { e => if (inverted) -e else e }
-				.interactWith(components)
+				.map { error => if (inverted) -error else error }
+				.scan(components)(_ update _)
+				.drop(1)
+				.map(_ action)
 				.subscribe(y)
 		})
 	}
 }
 ```
 
-Notice that using the `closedLoop` function on a control system with controller, actuator, plant and filter will require using the `++` operator in order to concat these components. Compare this to the repetitive and less eligant way of writing this: `obs.interactWith(controller).interactWith(actuator).interactWith(plant).interactWith(filter)`.
+Notice that using the `closedLoop` function on a control system with controller, actuator, plant and filter will require using the `++` operator in order to concat these components.
 
 ###Running example
 To demonstrate the workings of these basics, let's implement a simple `Plant` (this is the controlled system) and see how this framework performs. First we implement `Boiler`:
@@ -178,6 +195,8 @@ class Boiler(g: Double = 0.01, y: Double = 0)(implicit DT: Double) extends Compo
 	def update(u: Double) = new Boiler(g, y + DT * (u - g * y))
 
 	def action = y
+
+	def monitor = Map("Boiler" -> action)
 }
 ```
 
@@ -188,11 +207,11 @@ def simulation(): Observable[Double] = {
 	implicit val DT = 1.0
 	def setpoint(t: Long): Double = 10 * Setpoint.doubleStep(t, 10, 60)
 
-	val time = (0 until 150) toObservable
+	val time = (0L until 150L) toObservable
 	val p = new Boiler
 	val c = new PIDController(0.45, 0.01)
 
-	Loops.closedLoop(time map (_ toLong), setpoint _, 0.0, c ++ p)
+	Loops.closedLoop(time, setpoint, 0.0, c ++ p)
 }
 ```
 
