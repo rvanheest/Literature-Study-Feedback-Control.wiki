@@ -107,7 +107,11 @@ Doing so with the implementation of a cache will yield the following data, gathe
 
 ![Dynamic response - experiment data](images/cache/Dynamic response - data.png)
 
+The analysis of this data can be done in multiple ways. A first option is to draw a tangent through the inflection point of the data and then use the construction below to find the values for ![K](equations/K.png), ![tau](equations/tau.png) and ![T](equations/T.png), which we will use in a later stage.
 
+![Tangent construction](images/Tangent construction.png)
+
+This however is not very accurate, since in most causes the data yielded from the step tests will contain noise. After all, what is a tangent to noisy data? Instead, just eye-ball this tangent and 
 
 ![Dynamic response - analysed](images/cache/Dynamic response.png)
 
