@@ -135,7 +135,15 @@ By fitting either of these models onto the data, we will find the values for K, 
 ![Dynamic response - analysed](images/cache/Dynamic response - f2.png)
 
 ####Calculating the PID parameters
-Once we have found values for K, τ and T
+Once we have found values for K, τ and T, we can use multiple sets of tuning formulas to find the parameters of the PID controller that we need to use. It should be noted that these sets will all give different results, which may vary considerably. Altogether these methods will give us however a good indication of the *range* where the parameters possibly lie. Respectively the **Ziegler-Nichols**, **Cohen-Coon** and **AMIGO** tuning formulas are given below. For each type of controller (P, PI and PID) the parameters ![kp](equations/kp.png), ![ki](equations/ki.png) and ![kd](equations/kd.png) are specified:
+
+![Ziegler-Nichols tuning formulas](equations/Ziegler-Nichols.png)
+
+![Cohen-Coon tuning formulas](equations/Cohen-Coon.png)
+
+![AMIGO tuning formulas](equations/AMIGO.png)
+
+
 
 # Dit zijn voor nu *aantekeningen*!!!
 # Deel 2
