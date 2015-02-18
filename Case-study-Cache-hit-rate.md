@@ -160,6 +160,35 @@ Choosing to control the system with a PI controller and using the tuning formula
 
 |     | Ziegler-Nichols | Cohen-Coon | AMIGO |
 |:---|---:|---:|---:|
-|![kp](equations/kp.png)|192.68|239.32|48.07|
-|![ki](equations/ki.png)|4.28|7.46|1.02|
+|![kp](equations/kp.png)|192.7|239.3|48|
+|![ki](equations/ki.png)|4.3|7.5|1|
 
+The next and final step is to try out values within these ranges by simulating the entire feedback system (controllers, actuators, controlled system, and filters included) as designed at the start of this page. During the simulation we will take changes in demand into account by changing the mean and variance of the demand at times `t == 3000` and `t == 5000`.
+
+```scala
+def simulationForGitHub(): Observable[Double] = {
+	def time: Observable[Long] = (0L until 10000L).toObservable observeOn ComputationScheduler()
+	def setpoint(t: Long): Double = 0.7
+
+	def gaus(tuple: (Int, Int)) = math floor Randomizers.gaussian(tuple _1, tuple _2) toInt
+	def demand(t: Long) = gaus(if (t < 3000) (0, 15) else if (t < 5000) (0, 35) else (100, 15))
+
+//	val c = new PIDController(192.7, 4.3) // Ziegler-Nichols
+//	val c = new PIDController(239.3, 7.5) // Cohen-Coon
+//	val c = new PIDController(48, 1)      // AMIGO
+	val c = new PIDController(200, 2)
+	val p = new Cache(0, demand) map(if (_) 1.0 else 0.0)
+	val f = new FixedFilter(100)
+	val plant = p ++ f
+
+	Loops.closedLoop(time, setpoint, 0.0, c ++ plant)
+}
+```
+
+![Ziegler-Nichols simulation](images/cache/Simulation - Ziegler-Nichols.png)
+
+![Cohen-Coon simulation](images/cache/Simulation - Cohen-Coon.png)
+
+![AMIGO simulation](images/cache/Simulation - AMIGO.png)
+
+![Final simulation](images/cache/Simulation.png)
