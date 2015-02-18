@@ -163,7 +163,7 @@ Choosing to control the system with a PI controller and using the tuning formula
 |![kp](equations/kp.png)|192.7|239.3|48|
 |![ki](equations/ki.png)|4.3|7.5|1|
 
-The next and final step is to try out values within these ranges by simulating the entire feedback system (controllers, actuators, controlled system, and filters included) as designed at the start of this page. During the simulation we will take changes in demand into account by changing the mean and variance of the demand at times `t == 3000` and `t == 5000`.
+The next and final step is to try out values within these ranges by simulating the entire feedback system (controllers, actuators, controlled system, and filters included) as designed at the start of this page. The demand will be simulated by drawing values from a gaussian distribution. Changes in demand will be taken into account by changing the mean and variance of the distribution at times `t = 3000` and `t = 5000`. The former change increases the variance from 15 to 35, keeping the mean at 0, such that more values will be asked for. The latter demand change brings the mean up to 100, causing the demand function to return entirely new values. Because of this, the cache will need to repopulate, which is expected to take some time.
 
 ```scala
 def simulationForGitHub(): Observable[Double] = {
@@ -185,10 +185,18 @@ def simulationForGitHub(): Observable[Double] = {
 }
 ```
 
+The first simulation uses the values obtained from the Ziegler-Nichols tuning formulas. The results are quite poor, given the oscillations of about 15 percentage point both positively and negatively. After a change in demand, it takes some time for the system to get back up to the setpoint. 
+
 ![Ziegler-Nichols simulation](images/cache/Simulation - Ziegler-Nichols.png)
+
+Although Ziegler-Nichols' results seemed poor, the results of Cohen-Coon are actually worse. The system is oscillating so much that changes in demand are not even noticeable.
 
 ![Cohen-Coon simulation](images/cache/Simulation - Cohen-Coon.png)
 
+Using lower values for the controller the system seems to work something better, as shown by the results of the AMIGO simulation. The hit rate seems to track the setpoint better than before, the number of oscillations is less and their amplitude is smaller. However, it now takes longer for the system to respond to demand differences.
+
 ![AMIGO simulation](images/cache/Simulation - AMIGO.png)
+
+To solve this issue, we will keep the integral part at a low value (`ki = 2`) and set the proportional part of the controller at a value in the order of Ziegler-Nichols and Cohen-Coon (`kp = 200`). This gives better results: fewer oscillations and a quicker response to demand changes.
 
 ![Final simulation](images/cache/Simulation.png)
