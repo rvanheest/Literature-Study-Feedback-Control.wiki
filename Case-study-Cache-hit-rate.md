@@ -107,13 +107,35 @@ Doing so with the implementation of a cache will yield the following data, gathe
 
 ![Dynamic response - experiment data](images/cache/Dynamic response - data.png)
 
+####Finding the first values
 The analysis of this data can be done in multiple ways. A first option is to draw a tangent through the inflection point of the data and then use the construction below to find the values for K, τ and T which we will use in a later stage.
 
 ![Tangent construction](images/Tangent construction.png)
 
-This however is not very accurate, since in most causes the data yielded from the step tests will contain noise. After all, what is a tangent to noisy data? Instead, just eye-ball this tangent and 
+Although there are complete books written about finding these three values and what their relation is to the parameters of a PID controller, for us it is only necessary to understand what these values mean:
 
-![Dynamic response - analysed](images/cache/Dynamic response.png)
+* **Process gain K** is the value of the steady-state process output after all transients have disappeared. In the construction above it is denoted as the height of the asymptote of the output.
+* **Time constant T** denotes the time it takes for the process to settle to a steady state. Usually in this context 'settle' is defined as about 63% of its final value.
+* **Dead time τ** is the initial delay until the first input changes will begin to have any effect on the output.
+
+Unfortunately the data is more than often not as smooth as the red curve in the construction above. Since the data drawn from the experiment with the cache contains a lot of noise, it is a difficult task to find the inflection point and draw a tangent through it. What is a tangent to noisy data, after all? But besides that, it might be possible that (even when the data is smoothened enough) there is no inflection point at all. In that case, try to imagine where the inflection point would be if it would be there, and draw the tangent there. Of course, the values won't be as precise, but as we will see later, it is all a matter of eyeballing.
+
+A second method of finding the values for K, τ and T is to fit a model through the data. Most commonly the following model is used to describe the step response of a process like the cache:
+
+![Simple model](equations/Simple model.png)
+
+A little more complex model solves an issue with this simple model: it has no vanishing slope as t gets closer to τ.
+
+![Complex model](equations/Complex model.png)
+
+By fitting either of these models onto the data, we will find the values for K, τ and T. Notice that both models give different results, as shown in the fittings of the respective models below:
+
+![Dynamic response - analysed](images/cache/Dynamic response - f1.png)
+
+![Dynamic response - analysed](images/cache/Dynamic response - f2.png)
+
+####Calculating the PID parameters
+Once we have found values for K, τ and T
 
 # Dit zijn voor nu *aantekeningen*!!!
 # Deel 2
