@@ -1,7 +1,6 @@
 #Server Scaling
-While creating a cloud application that is based on an *[Infrastructure as a Service](http://en.wikipedia.org/wiki/Cloud_computing#Infrastructure_as_a_service_.28IaaS.29)* architecture, you have a number of things to deal with. First of all, your system should run with as less human intervention as possible. This means that you have to implement some smart algorithms to get a good performance. Your customers will send you jobs to be executed and don't like to wait a long time for their results. Therefore you need to lease and release virtual machines 
+While creating a cloud application that is based on an *[Infrastructure as a Service](http://en.wikipedia.org/wiki/Cloud_computing#Infrastructure_as_a_service_.28IaaS.29)* architecture, you have a number of things to deal with. Your system should run with *as less human intervention as possible*. This means that you have to implement some smart algorithms to get a good performance. Your customers will send you jobs to be executed and don't like to wait a long time for their results to come back. Therefore you need to *lease and release* virtual machines depending on to how many job are in the system and what their loads are. Also jobs need to be distributed over the available virtual machines evenly, such that every jobs can be completed as fast as possible.
 
-* **Automation:** the application has to work without human intervention.
-* **Elasticity:** adding to and removing virtual machines from the resource pool managed by the application.
-* **Load balancing:** allocating submitted jobs to certain virtual machines from the resource pool.
-* **
+A challenging question in this whole problem is when to lease an extra machine? After all, it takes a couple of minutes for a new machine to be up and running and after that time, the machine might not be needed or it turned out that only one new machine was not enough. And when to release a machine? In fact, you don't know whether or not you will urgently need the machine seconds after its release.
+
+The underlying problem of not knowing when jobs will arrive and how long it will take to process each one is typically that can be solved by using feedback control.
