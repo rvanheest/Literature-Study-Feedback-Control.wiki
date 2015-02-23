@@ -1,7 +1,7 @@
 #Server Scaling
 In cloud computing we often deal with a complex system that takes in jobs, distributes them over the system, where they are executed. For a simple cloud based system that is based on an *[Infrastructure as a Service](http://en.wikipedia.org/wiki/Cloud_computing#Infrastructure_as_a_service_.28IaaS.29)* architecture, the jobs are often taken in by a head node that distributes them over multiple worker nodes. These worker nodes are often leased from a cloud provider (Amazon EC2, Microsoft Azure, etc.), where you only pay for the time they are used. Once a job is finished, the result is send back to the head node, which returns it to the user.
 
-While creating a cloud application you have a number of issues to deal with. Your system should run with *as less human intervention as possible*. This means that you have to implement some smart algorithms to get a good performance. Your customers will send you jobs to be executed and don't like to wait a long time for their results to come back. Therefore you need to *lease and release* virtual machines depending on to how many job are in the system and what their loads are. Also jobs need to be scheduled or distributed over the available virtual machines evenly, such that every jobs can be completed as fast as possible.
+While creating a cloud application you have a number of issues to deal with. Your system should run with *as less human intervention as possible*. This means that you have to implement some smart algorithms to get a good performance. Your customers will send you jobs to be executed and don't like to wait a long time for their results to come back. Therefore you need to *lease and release* virtual machines depending on how many job are in the system and what their loads are. In literature this is also referred to as *elasticity* or *auto-scaling*. Also jobs need to be scheduled or distributed over the available virtual machines evenly, such that every jobs can be completed as fast as possible.
 
 A challenging question in this whole problem is when to lease an extra machine? After all, it takes a couple of minutes for a new machine to be up and running and after that time, the machine might not be needed or it turned out that only one new machine was not enough. And when to release a machine? In fact, you don't know whether or not you will urgently need the machine seconds after its release.
 
@@ -11,5 +11,39 @@ The underlying problem is typically a problem that can be solved using feedback 
 2. In the intervals between in control actions, jobs come in at the head node and are handled by the worker nodes
 3. If a job comes in and no worker nodes are available, then the job is send back as a failure. Jobs will not be queued, so there will be no accumulation of pending jobs.
 4. We can obtain the number of incoming and handled jobs for each interval.
-5. The number of jobs that arrive during each interval is a random quantity. This also holds for the number of jobs that are handled by the worker nodes.
+5. The number of jobs that arrive during each interval is a random quantity, as is the number of jobs that are handled by the worker nodes.
+6. Leasing a worker does not take any time. They are immediately available!
+
+This set of specifications will seem weird at first glance, but will later turn out to be a nice starting point for approaching the general problem of elasticity. From a control perspective, the absence of a queue is important: a queue is a form of memory, which leads to more complicated behavior and internal dynamics.
+
+With this set of specifications in mind, we can now define the input and output variables for the controlled system. The number of active servers will be the control input variable. The output will be the **success ratio**, which is defined as the ratio of completed to incoming jobs. The goal is to maximize this ratio and get it as close to 100% as possible.
+
+This design results in the following implementation for the `ServerPool` that we will use in our simulations. Here `server` is a function that indicates how many jobs are handled by the system and `load` is a function that determines how many jobs are submitted per interval. We will discuss implementations of these functions later.
+
+```scala
+class ServerPool(n: Int, queue: Double = 0, server: () => Double, load: () => Double, res: Double = 0.0) extends Component[Int, Double] {
+
+	def update(u: Int): ServerPool = {
+		val l = load()
+
+		if (l == 0) {
+			new ServerPool(n, l, server, load, 1)
+		}
+		else {
+			val nNew = math.max(0, u)
+			val completed = math.min((0 until nNew).map { _ => server() }.sum, l)
+			new ServerPool(nNew, queue - completed, server, load, completed / l)
+		}
+	}
+
+	def action: Double = res
+
+	def monitor = Map("Completion rate" -> res, "Servers" -> n)
+}
+```
+
+##Tuning the controller
+Just as we did in the previous case study, we will now look at the static process characteristics, which determines what the size and direction of the ultimate change in the process output is when an input of a certain size is applied. Again we simulated multiple scenarios and came to the following figure:
+
+![Server scaling - static process characteristics](images/server scaling/Static process characteristics.png)
 
