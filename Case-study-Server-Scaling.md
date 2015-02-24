@@ -47,3 +47,4 @@ Just as we did in the previous case study, we will now look at the static proces
 
 ![Server scaling - static process characteristics](images/server scaling/Static process characteristics.png)
 
+This shows that the success rate is proportional to the number of worker nodes until there are enough workers to handle all submitted jobs. Also notice that the slope of the 
