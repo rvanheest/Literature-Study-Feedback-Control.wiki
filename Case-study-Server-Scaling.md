@@ -47,4 +47,6 @@ Just as we did in the previous case study, we will now look at the static proces
 
 ![Server scaling - static process characteristics](images/server scaling/Static process characteristics.png)
 
-This shows that the success rate is proportional to the number of worker nodes until there are enough workers to handle all submitted jobs. Also notice that the slope of the 
+This shows that the success rate is proportional to the number of worker nodes until there are enough workers to handle all submitted jobs. Also notice that the slope and saturation point are determined by the traffic intensity.
+
+Performing a dynamic response test is not necessary, since we can already conclude that there are no partial responses. When `n` worker nodes are requested, we will get them all (possibly after some delay); not a portion at first and the rest later!
