@@ -53,10 +53,10 @@ Performing a dynamic response test is not necessary, since we can already conclu
 
 Luckily we can combine the three types of tuning formulas and come up with the following set of formulas:
 
-![Controller values with alternative formulas](images/Controller values.png)
+![Controller values with alternative formulas](equations/Controller values.png)
 
 Here *Δu* is the static change in the control input and *Δy* is the corresponding change in the control output. The values for *a*, *b* and *c* are typically chosen somewhat arbitrarily in the following ranges:
 
-![Ranges for a, b and c](images/abc ranges.png)
+![Ranges for a, b and c](equations/abc ranges.png)
 
 From the measurements taken in the static process characteristics we can see that *Δu* = 5 and *Δy* = 0.45 for the orange line. With that in mind we choose `kp = 1` and `ki = 5`.
