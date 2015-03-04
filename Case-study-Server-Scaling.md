@@ -18,21 +18,21 @@ This set of specifications will seem weird at first glance, but will later turn 
 
 With this set of specifications in mind, we can now define the input and output variables for the controlled system. The number of active servers will be the control input variable. The output will be the **success ratio**, which is defined as the ratio of completed to incoming jobs. The goal is to maximize this ratio and get it as close to 100% as possible.
 
-This design results in the following implementation for the `ServerPool` that we will use in our simulations. Here `server` is a function that indicates how many jobs are handled by the system and `load` is a function that determines how many jobs are submitted per interval. We will discuss implementations of these functions later.
+This design results in the following implementation for the `ServerPool` that we will use in our simulations. Here `server` is a function that indicates how many jobs are handled by the system and `load` is a function that determines how many jobs are submitted per interval. We will discuss implementations of these functions later. Finally, `n` is the number of workers that are available.
 
 ```scala
-class ServerPool(n: Int, queue: Double = 0, server: () => Double, load: () => Double, res: Double = 0.0) extends Component[Int, Double] {
+class ServerPool(n: Int, server: () => Double, load: () => Double, res: Double = 0.0) extends Component[Int, Double] {
 
 	def update(u: Int): ServerPool = {
 		val l = load()
 
 		if (l == 0) {
-			new ServerPool(n, l, server, load, 1)
+			new ServerPool(n, server, load, 1)
 		}
 		else {
 			val nNew = math.max(0, u)
 			val completed = math.min((0 until nNew).map { _ => server() }.sum, l)
-			new ServerPool(nNew, queue - completed, server, load, completed / l)
+			new ServerPool(nNew, server, load, completed / l)
 		}
 	}
 
@@ -60,3 +60,31 @@ Here *Δu* is the static change in the control input and *Δy* is the correspond
 ![Ranges for a, b and c](equations/abc ranges.png)
 
 From the measurements taken in the static process characteristics we can see that *Δu* = 5 and *Δy* = 0.45 for the orange line. With that in mind we choose `kp = 1` and `ki = 5`.
+
+We implement a first simulation that runs for 300 time units and has a setpoint of 0.8 until 100 time units and 0.6 afterwards. Notice that these are far from ideal, since we actually want a setpoint of 1.0. Since there are some issue with this value as a setpoint (as discussed later) we will stick to these lower values for now.
+
+The `server` function is based on a beta variate distribution, since this makes sure that every worker in the model does some finite work. The `load` function is based on a normal distribution but changes over time, such that the simulated workload is not always the same.
+
+```scala
+val global_time = 0
+
+def simulation(): Observable[Double] = {
+	def time: Observable[Long] = (0L until 300L).toObservable observeOn ComputationScheduler()
+	def setpoint(t: Long): Double = if (t < 100) 0.8 else 0.6
+	
+	def server() = 100 * Randomizers.betavariate(20, 2)
+	def load() = {
+		global_time += 1
+
+		if (global_time < 200) Randomizers.gaussian(1000, 5)
+		else Randomizers.gaussian(1200, 5)
+	}
+		
+	val p = new ServerPool(8, server, load)
+	val c = new PIDController(1, 5) map math.round map (_ toInt)
+
+	Loops.closedLoop(time, setpoint, 0.0, c ++ p)
+}
+```
+
+Running this simulation will result in 
