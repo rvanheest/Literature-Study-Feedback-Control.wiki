@@ -87,4 +87,77 @@ def simulation(): Observable[Double] = {
 }
 ```
 
-Running this simulation will result in 
+Running this simulation will result in the following chart:
+
+![First server pool simulation](images/server scaling/Server Pool Loop 1.png)
+
+These results show that in the first 100 time units the number of servers oscillates between 8 and 9. Clearly 8 workers is often not enough, whereas 9 is too much. We see the same thing happen between time units 100 until 200, where 6 workers is too few and 7 is too much.
+
+Also the completion rate does not perform well. It oscillates with amplitudes of 5 to 10 percent. Notice that the diminishing of the oscillations in the last part of the simulation (time units 200 until 300) is not due to a mechanic in the system, but rather a change in the amount of traffic.
+
+## Getting close to 100 percent
+Of course having a completion rate of 60% or 80% is not exactly the behavior we would expect from a cloud based system. We want all jobs to be completed and none being rejected. Therefore we prefer to have the completion rate at 100%. Taking a closer look at the theory behind feedback control systems will however reveals an important thing we cannot forget: if our setpoint value is 100% (or 1.0), then the tracking error can never be negative and hence no workers can be released in this particular example!
+
+A simple solution to this would be to choose a setpoint value sufficiently close to 1.0, for example 0.995. But choosing this will face us with an unusual asymmetry in the tracking error. Everything from 0 to 0.995 produces a positive error, whereas everything from 0.995 to 1.0 causes a negative error. In a PID controller this means that control action that tend to increase the number of workers will be 100 times stronger than those who will decrease the number of workers.
+
+This is fixable by applying different weights to positive and negative control actions of a PID controller. In the following implementation of `AsymmetricPIDController` we apply a ratio of 1:20 for positive and negative control actions.
+
+```scala
+class AsymmetricPIDController(kp: Double, ki: Double, kd: Double = 0.0, integral: Double = 0, deriv: Double = 0, prev: Double = 0)(implicit DT: Double) extends Component[Double, Double] {
+
+	def update(error: Double): AsymmetricPIDController = {
+		val e = if (error > 0) error / 20.0 else error
+
+		val i = integral + DT * e
+		val d = (prev - e) / DT
+
+		new AsymmetricPIDController(kp, ki, kd, i, d, e)
+	}
+
+	def action = prev * kp + integral * ki + deriv * kd
+
+	def monitor = Map("Asymmetric controller" -> action)
+}
+```
+
+This results in a simulation that is improved a bit with respect to the first simulation, but still gives large oscillations in the number of servers and has completion rates that differ up to 10% of the actual setpoint.
+
+![Second server pool simulation](images/server scaling/Server Pool Loop 2.png)
+
+## A better approach
+At this point we need to take a step back and look at what we are really facing. First of all, it should be clear by now that the control input must be a positive integer. We can only have a whole number of workers; not halves or thirds are allowed. Secondly, until now we have looked at the *magnitude* of the error, rather than the *sign*.
+
+With these two things in mind, lets create a control strategy that is way simpler than the PID controller's strategy:
+1. Let the setpoint be 1.0; causing the tracking error to never be negative.
+2. If the tracking error is positive, add an extra worker to the worker pool.
+3. If the tracking error is zero, do nothing.
+4. Periodically decrease the number of workers by 1 and see whether a smaller number is sufficient.
+
+Step 4 is crucial in order to allow for workers to be released. This can be improved even further by scheduling trial steps more frequently after releasing a worker than after leasing a worker. Implementing this in the simulation framework results in the following `SpecialController`:
+
+```scala
+class SpecialController(period1: Int, period2: Int, time: Int = 0, res: Int = 0) extends Component[Double, Double] {
+
+	def update(error: Double): SpecialController = {
+		if (error > 0)
+			new SpecialController(period1, period2, period1, 1)
+		// at this point we know that the error must be 0
+		else if (time == 1)
+			new SpecialController(period1, period2, period2, -1)
+		else
+			new SpecialController(period1, period2, time - 1, 0)
+	}
+
+	def action = res
+
+	def monitor = Map("Special controller" -> action)
+}
+```
+
+Notice that this is an incremental controller: it does not keep track of the number of leased workers but rather gives instructions on leasing or releasing any machines. Therefore we need to include an `Integrator` between the controller and the plant.
+
+![Final feedback system](images/server scaling/Final system.png)
+
+A simulation using this approach is very effective, as shown in the following chart. The number of servers stays constant and periodically checks whether a worker could be released. Between time units 500 and 600 we can nicely see the effect of scheduling more frequent test steps after a successful release. Three times in short period of time the controller tries to lower the number of workers. The first and second time, this is successful, the third time it turns out that this worker is really needed.
+
+![Third server pool simulation](images/server scaling/Server Pool Loop 3.png)
