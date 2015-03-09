@@ -2,23 +2,23 @@
 The technique studied in this repository is based on the *feedback principle*:
 > Continuously compare the actual output to its desired reference value; then apply a change to the system inputs that counteracts any deviation of the actual output from the reference.
 
-To put this in other words, when the output is higher the reference value, a correction to the next input is applied, which will lead to a reduction in the output. Also, if the output is too low, the input value will be raised, such that the next output will be closer to the reference value. A schematic overview of such a closed-loop system, where the output is looped back and used in the calculation for what the next input will be, is shown below.
+To put this in other words, when the output is higher the reference value, a correction to the next input is applied, which will lead to a reduction in the output. Also, if the output is too low, the input value will be raised, such that the next output will be closer to the reference value. A schematic overview of such a **closed-loop system**, where the output is looped back and used in the calculation for what the next input will be, is shown below.
 
 ![Feedback system](images/Feedback system.png)
 
-Compare this with a open-loop system, where the output is not taken into account.
+Compare this with a **open-loop system**, where the output is not taken into account.
 
 ![Feedforward system](images/Feedforward system.png)
 
 ## The components of a closed-loop system
-Now let's go over the different parts in the first image. When an output in the system is produced, it is compared with the reference value (usually known as the setpoint). This comparison produces a tracking error, which is the deviation of the output from the setpoint:
+Now let's go over the different parts in the first image. When an output in the system is produced, it is compared with the reference value (usually known as the **setpoint**). This comparison produces a **tracking error*, which is the deviation of the output from the setpoint:
 > tracking error = setpoint - previous output
 
-The tracking error is used in the controller to determine the system's next input. Usually when the tracking error is positive (the previous output was too low) the controller has to produce a new control input that will raise the output of the process. The reverse holds for the case where the tracking error is negative.
+The tracking error is used in the **controller** to determine the system's next input. Usually when the tracking error is positive (the previous output was too low) the controller has to produce a new control input that will raise the output of the process. The reverse holds for the case where the tracking error is negative.
 
-Notice that the controller does not need any knowledge about the system's behavior but instead only needs to know the *directionality* of the process: does the input need to be raised or lowered in order to raise the output value? In practice both situations will occur: increasing the power of a heating element will lead to an increase in temperature, whereas an increase of the power of a cooler will lead to a decrease.
+Notice that the controller does not need any knowledge about the system's behavior but instead only needs to know the **directionality** of the process: does the input need to be raised or lowered in order to raise the output value? In practice both situations will occur: increasing the power of a heating element will lead to an increase in temperature, whereas an increase of the power of a cooler will lead to a decrease.
 
-Besides the directionality, the controller also needs to know the magnitude of the correction. After all, the controller could overcompensate a positive tracking error, resulting in a negative tracking error. This often results in a *control oscillation*, which is rarely desirable.
+Besides the directionality, the controller also needs to know the **magnitude** of the correction. After all, the controller could overcompensate a positive tracking error, resulting in a negative tracking error. This often results in a **control oscillation**, which is rarely desirable.
 
 However, it can be worse: if the controller overcompensates a positive tracking error in such a way that the resulting negative tracking error needs an even bigger compensating action, then the amplitude of the oscillations will grow over time. In that case the system will become unstable and will blow up soon. It needs no explanation that this unstable behavior needs to be avoided.
 
@@ -27,7 +27,7 @@ Besides overcompensating, a controller can also show timid or slow behavior: the
 In conclusion we can say that we want the magnitude of the controller's correction as large as possible such that it does not make the system unstable.
 
 ## Iterative schemes
-It will be clear by now that a closed-loop system uses an iterative scheme, where each control action is supposed to take the system *closer* to the desired value. Repeating the process of comparing the previous output with the desired value and using that to calculate the next iteration's input will reduce the error. As with each iterative scheme, we are presented with three fundamental questions:
+It will be clear by now that a closed-loop system uses an iterative scheme, where each control action is supposed to take the system closer to the desired value. Repeating the process of comparing the previous output with the desired value and using that to calculate the next iteration's input will reduce the error. As with each iterative scheme, we are presented with three fundamental questions:
 
 1. Does the iteration converge?
 2. How quickly does it converge?
@@ -112,4 +112,4 @@ As expected, the simulations follow the setpoint values with their own character
 ## Summary
 We have seen the basic components that together make up a feedback system. First we compare the system's previous output with the reference value (or **setpoint**) and feed the resulting **tracking error** into the **controller**. Based on this, the controller calculates the system's next **input**. The system's **output** is then compared again with the setpoint.
 
-The controller only needs to know about the **directionality** of the process and the **magnitude** correction. It does not need any understanding of the internal workings of the controlled system. The magnitude of the correction determines whether the controller will **overcompensate** or **react too slow**. Overcompensating may lead to heavy oscillations which can cause the system to get out of control.
+The controller only needs to know about the **directionality** of the process and the **magnitude** correction. It does not need any understanding of the internal workings of the controlled system. The magnitude of the correction determines whether the controller will overcompensate or react too slow. Overcompensating may lead to heavy oscillations which can cause the system to get out of control.
