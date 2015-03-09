@@ -12,7 +12,7 @@ Compare this with a open-loop system, where the output is not taken into account
 
 ## The components of a closed-loop system
 Now let's go over the different parts in the first image. When an output in the system is produced, it is compared with the reference value (usually known as the setpoint). This comparison produces a tracking error, which is the deviation of the output from the setpoint:
-> tracking error = setpoint - output
+> tracking error = setpoint - previous output
 
 The tracking error is used in the controller to determine the system's next input. Usually when the tracking error is positive (the previous output was too low) the controller has to produce a new control input that will raise the output of the process. The reverse holds for the case where the tracking error is negative.
 
@@ -92,7 +92,7 @@ We get to a noncumulative version of the simulation by removing the following si
 
 ![Results experiment 2](images/Cache small noncumulative.png)
 
-These results look far from right. The smaller values for `k` will converge, although not to desired value. The larger values however will not converge but will rather oscillate between 0 and `setpoint * k / 100`. Looking closely to what happens, reveals that this is due to the way the `cache` function is implemented (it maps negative values to 0). If we would change this function to `def cache(size: Double): Double = size / 100` (notice that this would not make sense in the context of a cache), we see an overshooting that will explode in the long run. Extrapolating will yield that after 30 iterations we get an output of 306745.29!
+These results look far from right. The smaller values for `k` will converge, although not to desired value. The larger values however will not converge but will rather oscillate between 0 and `setpoint * k / 100`. Looking closely to what happens, reveals that this is due to the way the `cache` function is implemented (it maps negative values to 0). If we would change this function to `def cache(size: Double): Double = size / 100` (notice that this would not make sense in the context of a cache), we see an overshooting that will explode in the long run. Extrapolating will yield that after 30 iterations we get an output of over 300000!
 
 ![Results experiment 2 - exploding](images/Cache small noncumulative exploding.png)
 
@@ -108,3 +108,8 @@ For this experiment we use the cumulative implementation again, since this gives
 ![Results experiment 3](images/Cache large cumulative.png)
 
 As expected, the simulations follow the setpoint values with their own characteristics. `k = 100` again is the most optimal here and reaches the desired value immediately after it is changed. The case of `k = 160` again overshoots the setpoint and reaches the desired value in that way, whereas `k = 40` slowly converges by taking smaller steps.
+
+## Summary
+We have seen the basic components that together make up a feedback system. First we compare the system's previous output with the reference value (or **setpoint**) and feed the resulting **tracking error** into the **controller**. Based on this, the controller calculates the system's next **input**. The system's **output** is then compared again with the setpoint.
+
+The controller only needs to know about the **directionality** of the process and the **magnitude** correction. It does not need any understanding of the internal workings of the controlled system. The magnitude of the correction determines whether the controller will **overcompensate** or **react too slow**. Overcompensating may lead to heavy oscillations which can cause the system to get out of control.
