@@ -83,7 +83,7 @@ def simulation(): Observable[Double] = {
 	val p = new ServerPool(8, server, load)
 	val c = new PIDController(1, 5) map math.round map (_ toInt)
 
-	Loops.closedLoop(time, setpoint, 0.0, c ++ p)
+	Loops.closedLoop(time map setpoint, 0.0, c ++ p)
 }
 ```
 
