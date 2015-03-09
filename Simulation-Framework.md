@@ -167,14 +167,13 @@ Also we provide the boilerplate code for multiple types of loops. For now we dis
 
 ```scala
 object Loops {
-	def closedLoop[A](time: Observable[Long], setPoint: Long => A, seed: A, components: Component[A, A], inverted: Boolean = false)(implicit n: Numeric[A]) = {
+	def closedLoop[A](setPoint: Observable[A], seed: A, components: Component[A, A], inverted: Boolean = false)(implicit n: Numeric[A]) = {
 		import n._
 		Observable[A](subscriber => {
 			val y = BehaviorSubject(seed)
 			y drop 1 subscribe subscriber
 			
-			time.map(setPoint)
-				.zipWith(y)(_ - _)
+			setPoint.zipWith(y)(_ - _)
 				.map { error => if (inverted) -error else error }
 				.scan(components)(_ update _)
 				.drop(1)
@@ -211,7 +210,7 @@ def simulation(): Observable[Double] = {
 	val p = new Boiler
 	val c = new PIDController(0.45, 0.01)
 
-	Loops.closedLoop(time, setpoint, 0.0, c ++ p)
+	Loops.closedLoop(time map setpoint, 0.0, c ++ p)
 }
 ```
 
