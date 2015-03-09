@@ -184,7 +184,7 @@ def simulationForGitHub(): Observable[Double] = {
 	val f = new FixedFilter(100)
 	val plant = p ++ f
 
-	Loops.closedLoop(time, setpoint, 0.0, c ++ plant)
+	Loops.closedLoop(time map setpoint, 0.0, c ++ plant)
 }
 ```
 
