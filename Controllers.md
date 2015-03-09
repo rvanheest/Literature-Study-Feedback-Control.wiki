@@ -180,3 +180,12 @@ class PID(val prop: Double = 0, val integral: Double = 0, val deriv: Double = 0,
 ```
 
 Notice that the function `work` takes a parameter `DT` with default value `DT = 1`. This value is used in calculating the derivative to account for multiple iterations within one time unit. If time is measured in seconds and there are 100 control actions, then `DT = 0.01`. Since our simulations currently do not depend on the time unit, we can assume that we do 1 control action per time unit, from which it follows that `DT = 1`.
+
+## Summary
+In this section a number of controllers have been discussed. The most primitive one is the **on/off controller**. This can only signal the controlled system to turn on or off. Its results are quite poor and often cause oscillating behavior.
+
+An improvement is introduced in the **proportional controller**, which takes the tracking error and multiplies it with some constant ![kp](equations/kp.png). This controller performs well as long as the tracking error is not close to zero. Some types of controlled systems still need a nonzero input when the tracking error gets zero. This is what a proportional controller cannot offer.
+
+To solve this issue, an **integral controller** can be added. This keeps track of the sum of all previous tracking errors and multiplies that with its constant ![ki](equations/ki.png). Together with the proportional controller, this controller makes up the **PI controller**, which combines the power of both.
+
+Besides reacting to the present tracking error and taking the past into account, we can also try to predict the future. We do this with the **derivative controller**, which takes the change of the tracking error and multiplies that with the constant ![kd](equations/kd.png). Together with the PI controller, the **PID controller** is formed.
